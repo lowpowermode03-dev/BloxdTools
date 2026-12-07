@@ -1,0 +1,63 @@
+/* BloxdTools — shared site theme (restructured UI, same palette) */
+:root {
+  --bg: #0b0f14;
+  --panel: #121821;
+  --panel-2: #0f141b;
+  --border: #223046;
+  --text: #e6edf3;
+  --muted: #77839a;
+  --brand: #4aa3ff;
+  --brand-2: #3bd3c8;
+  --ok: #2ecc71;
+  --warn: #f1c40f;
+  --bad: #e74c3c;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html { color-scheme: dark; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 15.5px/1.6 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  min-height: 100vh;
+}
+h1, h2, h3 { letter-spacing: -.012em; }
+a { color: var(--brand); text-decoration: none; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+::selection { background: rgba(74,163,255,.35); }
+code {
+  font-family: var(--mono);
+  font-size: .9em;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+
+/* shared top bar — sticky with blur */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 14px; flex-wrap: wrap;
+  padding: 11px 22px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, rgba(74,163,255,.08), transparent);
+  position: sticky; top: 0; z-index: 40;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  background-color: rgba(11,15,20,.86);
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 750; color: var(--text); letter-spacing: -.01em; }
+.brand:hover { text-decoration: none; color: #fff; }
+.brand .crumb { color: var(--muted); font-weight: 500; letter-spacing: 0; }
+.topbar nav { display: flex; gap: 4px; flex-wrap: wrap; }
+.topbar nav a {
+  color: var(--muted); font-weight: 650; font-size: 13.5px;
+  padding: 6px 11px; border-radius: 8px; border: 1px solid transparent;
+  transition: color .12s, background .12s, border-color .12s;
+}
+.topbar nav a:hover { color: var(--text); background: rgba(74,163,255,.1); border-color: var(--border); text-decoration: none; }

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Seed Finder · BloxdTools</title>
+  <meta name="description" content="Bloxd.io seed tools in one place — the Seed Map and the World Explorer seed scanner, sharing one seed bar.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%22%20stop-color%3D%22%234aa3ff%22/%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%233bd3c8%22/%3E%0A%20%20%20%20%3C/linearGradient%3E%0A%20%20%3C/defs%3E%0A%20%20%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%230d1320%22%20stroke%3D%22%23223046%22%20stroke-width%3D%222%22/%3E%0A%20%20%3Cpath%20d%3D%22M18%2044V20h6l10%2014V20h6v24h-6L24%2030v14z%22%20fill%3D%22url%28%23g%29%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2240%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.85%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2228%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.55%22/%3E%0A%3C/svg%3E%0A">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <style>
+    html, body { height: 100%; }
+    body { display: flex; flex-direction: column; overflow: hidden; }
+
+    .seedbar {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding: 10px 22px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .seedbar label {
+      font-size: 12px; font-weight: 700; letter-spacing: .05em;
+      text-transform: uppercase; color: var(--muted);
+    }
+    .seedbar input {
+      flex: 0 1 320px; min-width: 180px;
+      background: #101318; color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 10px; font: inherit;
+    }
+    .seedbar input:focus { outline: none; border-color: var(--brand); }
+    .seedbar button {
+      background: linear-gradient(180deg, rgba(74,163,255,.3), rgba(74,163,255,.14));
+      border: 1px solid #2a5f8f; color: var(--text);
+      font-weight: 700; font-size: 14px;
+      padding: 8px 16px; border-radius: 8px; cursor: pointer;
+    }
+    .seedbar button:hover { filter: brightness(1.15); }
+    .seedbar .hint { color: var(--muted); font-size: 12.5px; }
+
+    .tabs {
+      display: flex; gap: 6px; padding: 8px 22px 0;
+      background: var(--panel); border-bottom: 1px solid var(--border);
+    }
+    .tabs button {
+      background: transparent; border: 1px solid transparent; border-bottom: none;
+      color: var(--muted); font-weight: 700; font-size: 14px;
+      padding: 9px 18px; border-radius: 10px 10px 0 0; cursor: pointer;
+      position: relative; top: 1px;
+    }
+    .tabs button:hover { color: var(--text); }
+    .tabs button.active {
+      background: var(--bg); color: var(--text);
+      border-color: var(--border);
+    }
+    .tabs .badge {
+      display: inline-block; margin-left: 7px;
+      font-size: 10px; font-weight: 800; letter-spacing: .04em;
+      color: var(--brand-2); border: 1px solid #1e4a46;
+      background: #0e1f1e; border-radius: 999px; padding: 1px 7px;
+      vertical-align: 1px;
+    }
+
+    .stage { position: relative; flex: 1; min-height: 0; background: var(--bg); }
+    .stage iframe {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      border: 0; display: none; background: var(--bg);
+    }
+    .stage iframe.active { display: block; }
+    .loading {
+      position: absolute; inset: 0; display: grid; place-items: center;
+      color: var(--muted); font-size: 14px; pointer-events: none;
+      transition: opacity .2s;
+    }
+    .loading.hidden { opacity: 0; }
+    .loading .box { text-align: center; }
+    .spinner {
+      width: 34px; height: 34px; margin: 0 auto 12px;
+      border: 3px solid var(--border); border-top-color: var(--brand);
+      border-radius: 50%; animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .status {
+      padding: 6px 22px; font-size: 12.5px; color: var(--muted);
+      background: var(--panel); border-top: 1px solid var(--border);
+      display: flex; gap: 16px; flex-wrap: wrap;
+    }
+    .status .ok { color: var(--ok); }
+    @media (max-width: 700px) {
+      .seedbar .hint { display: none; }
+      .tabs button { padding: 8px 12px; font-size: 13px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%22%20stop-color%3D%22%234aa3ff%22/%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%233bd3c8%22/%3E%0A%20%20%20%20%3C/linearGradient%3E%0A%20%20%3C/defs%3E%0A%20%20%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%230d1320%22%20stroke%3D%22%23223046%22%20stroke-width%3D%222%22/%3E%0A%20%20%3Cpath%20d%3D%22M18%2044V20h6l10%2014V20h6v24h-6L24%2030v14z%22%20fill%3D%22url%28%23g%29%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2240%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.85%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2228%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.55%22/%3E%0A%3C/svg%3E%0A" alt="" width="26" height="26">
+      <span>BloxdTools</span>
+      <span class="crumb">/ Seed Finder</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../m2b/">Schematic Converter</a>
+      <a href="../replay/">Replay Extractor</a>
+      <a href="../painter/">Map Painter</a>
+      <a href="../blocks/">Blocks</a>
+    </nav>
+  </header>
+
+  <div class="seedbar">
+    <label for="seed">Shared seed</label>
+    <input id="seed" type="text" value="1" placeholder="Seed or lobby name" autocomplete="off" spellcheck="false">
+    <button type="button" id="apply">Apply to both tools</button>
+    <span class="hint">Loads the seed in the map <i>and</i> the explorer — or use each tool's own seed box.</span>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" class="active" data-tab="map" aria-selected="true">Seed Map</button>
+    <button type="button" role="tab" data-tab="explorer" aria-selected="false">World Explorer <span class="badge">SCANNER</span></button>
+  </div>
+
+  <div class="stage">
+    <div class="loading" id="loading"><div class="box"><div class="spinner"></div>Loading Seed Map…</div></div>
+    <iframe id="frame-map" class="active" title="Bloxd Seed Map" src="seedmap.html#seed=1"></iframe>
+    <iframe id="frame-explorer" title="Seedfinder World Explorer" src="explorer/index.html"></iframe>
+  </div>
+
+  <div class="status">
+    <span id="status-left">Seed Map · real worldgen map with waypoints, measurement &amp; 3D view</span>
+    <span id="status-right">merged with</span>
+    <span>Seedfinder World Explorer · chunk view + chest &amp; ore scanner</span>
+  </div>
+
+  <script>
+    (function () {
+      const tabs = document.querySelectorAll('.tabs button');
+      const frames = {
+        map: document.getElementById('frame-map'),
+        explorer: document.getElementById('frame-explorer'),
+      };
+      const loading = document.getElementById('loading');
+      const seedInput = document.getElementById('seed');
+      const applyBtn = document.getElementById('apply');
+      const statusLeft = document.getElementById('status-left');
+      const DESCRIPTIONS = {
+        map: 'Seed Map · real worldgen map with waypoints, measurement & 3D view',
+        explorer: 'World Explorer · chunk view + chest & ore scanner',
+      };
+      let current = 'map';
+      const loaded = { map: false, explorer: false };
+
+      function showLoading(text, forTab) {
+        if (loaded[forTab]) return;
+        loading.querySelector('.box').lastChild.textContent = text;
+        loading.classList.remove('hidden');
+      }
+
+      function hideLoading() { loading.classList.add('hidden'); }
+
+      let pendingExplorerSeed = null;
+
+      function pushSeedToExplorer(seed) {
+        try {
+          const doc = frames.explorer.contentDocument;
+          const input = doc && doc.getElementById('seed-input');
+          const form = doc && doc.getElementById('sf-seed-form');
+          if (input && form) {
+            input.value = seed;
+            form.requestSubmit();
+            pendingExplorerSeed = null;
+            return;
+          }
+        } catch (e) { /* not ready yet */ }
+        pendingExplorerSeed = seed;
+      }
+
+      frames.map.addEventListener('load', () => {
+        loaded.map = true;
+        if (current === 'map') hideLoading();
+      });
+      frames.explorer.addEventListener('load', () => {
+        loaded.explorer = true;
+        if (current === 'explorer') hideLoading();
+        if (pendingExplorerSeed) {
+          // let the app's inline scripts attach their submit handler first
+          setTimeout(() => pushSeedToExplorer(pendingExplorerSeed), 300);
+        }
+      });
+
+      function activate(tab) {
+        current = tab;
+        for (const [name, frame] of Object.entries(frames)) {
+          frame.classList.toggle('active', name === tab);
+        }
+        tabs.forEach((b) => {
+          const on = b.dataset.tab === tab;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-selected', String(on));
+        });
+        statusLeft.textContent = DESCRIPTIONS[tab];
+        if (loaded[tab]) hideLoading();
+        else showLoading(tab === 'map' ? 'Loading Seed Map…' : 'Loading World Explorer (large download, first time only)…', tab);
+        // focus seed box for keyboard users after a tab switch
+        seedInput.focus({ preventScroll: true });
+        seedInput.select();
+      }
+
+      tabs.forEach((b) => b.addEventListener('click', () => activate(b.dataset.tab)));
+
+      function applySeed() {
+        const seed = seedInput.value.trim() || '1';
+        // 1) Seed Map: full reload with #seed= (its loader only reads the hash at
+        //    load, and a hash-only src change would NOT reload the frame). The
+        //    cache-buster goes in the query string; inside the hash, `r` is the
+        //    app's radius param, so never use it there.
+        const mapUrl = 'seedmap.html?t=' + Date.now() + '#seed=' + encodeURIComponent(seed);
+        frames.map.src = mapUrl;
+        loaded.map = false;
+        // 2) World Explorer: drive its own seed form in place (applies once ready)
+        pushSeedToExplorer(seed);
+        if (current === 'map') {
+          loading.querySelector('.box').lastChild.textContent = 'Reloading map for seed “' + seed + '”…';
+          loading.classList.remove('hidden');
+        }
+      }
+
+      applyBtn.addEventListener('click', applySeed);
+      seedInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') applySeed(); });
+    })();
+  </script>
+</body>
+</html>

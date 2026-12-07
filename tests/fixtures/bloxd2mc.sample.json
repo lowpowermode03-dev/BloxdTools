@@ -1,0 +1,617 @@
+[
+ {
+  "id": 0,
+  "name": "Air",
+  "mc": "minecraft:air"
+ },
+ {
+  "id": 17,
+  "name": "Plum Wood Planks",
+  "mc": "minecraft:acacia_planks"
+ },
+ {
+  "id": 34,
+  "name": "Andesite",
+  "mc": "minecraft:andesite"
+ },
+ {
+  "id": 51,
+  "name": "White Wool",
+  "mc": "minecraft:white_wool"
+ },
+ {
+  "id": 68,
+  "name": "White Baked Clay",
+  "mc": "minecraft:white_terracotta"
+ },
+ {
+  "id": 85,
+  "name": "Light Gray Concrete",
+  "mc": "minecraft:light_gray_concrete"
+ },
+ {
+  "id": 102,
+  "name": "Maple Leaves",
+  "mc": "minecraft:oak_leaves[distance=7,persistent=true,waterlogged=false]"
+ },
+ {
+  "id": 119,
+  "name": "Purple Glass",
+  "mc": "minecraft:purple_stained_glass"
+ },
+ {
+  "id": 136,
+  "name": "Cracked Stone Bricks",
+  "mc": "minecraft:cracked_stone_bricks"
+ },
+ {
+  "id": 153,
+  "name": "Red Tulip",
+  "mc": "minecraft:red_tulip"
+ },
+ {
+  "id": 170,
+  "name": "Workbench|meta|rot3",
+  "mc": "minecraft:crafting_table"
+ },
+ {
+  "id": 187,
+  "name": "_Maple Door Top|meta|rot4|closed",
+  "mc": "minecraft:oak_door[facing=west,half=upper,hinge=left,open=false,powered=false]"
+ },
+ {
+  "id": 204,
+  "name": "Chest",
+  "mc": "minecraft:chest"
+ },
+ {
+  "id": 221,
+  "name": "Vines|meta|rot3",
+  "mc": "minecraft:vine[east=false,north=false,south=false,up=false,west=false]"
+ },
+ {
+  "id": 238,
+  "name": "Purple Planks",
+  "mc": "minecraft:oak_planks"
+ },
+ {
+  "id": 255,
+  "name": "Magenta Ceramic|meta|rot3",
+  "mc": "minecraft:magenta_glazed_terracotta[facing=north]"
+ },
+ {
+  "id": 272,
+  "name": "Pink Ceramic|meta|rot4",
+  "mc": "minecraft:pink_glazed_terracotta[facing=west]"
+ },
+ {
+  "id": 289,
+  "name": "Blue Ceramic",
+  "mc": "minecraft:blue_glazed_terracotta[facing=south]"
+ },
+ {
+  "id": 306,
+  "name": "Black Ceramic|meta|rot2",
+  "mc": "minecraft:black_glazed_terracotta[facing=east]"
+ },
+ {
+  "id": 323,
+  "name": "Dandelion|Roots",
+  "mc": "minecraft:dandelion"
+ },
+ {
+  "id": 340,
+  "name": "_White Bed Head",
+  "mc": "minecraft:white_bed[facing=north,occupied=false,part=head]"
+ },
+ {
+  "id": 357,
+  "name": "_Magenta Bed Head|meta|rot2",
+  "mc": "minecraft:magenta_bed[facing=west,occupied=false,part=head]"
+ },
+ {
+  "id": 374,
+  "name": "_Yellow Bed Head|meta|rot3",
+  "mc": "minecraft:yellow_bed[facing=south,occupied=false,part=head]"
+ },
+ {
+  "id": 391,
+  "name": "_Pink Bed Head|meta|rot4",
+  "mc": "minecraft:pink_bed[facing=east,occupied=false,part=head]"
+ },
+ {
+  "id": 408,
+  "name": "Cyan Bed",
+  "mc": "minecraft:cyan_bed[facing=north,occupied=false,part=foot]"
+ },
+ {
+  "id": 425,
+  "name": "Blue Bed|meta|rot2",
+  "mc": "minecraft:blue_bed[facing=west,occupied=false,part=foot]"
+ },
+ {
+  "id": 442,
+  "name": "Green Bed|meta|rot3",
+  "mc": "minecraft:green_bed[facing=south,occupied=false,part=foot]"
+ },
+ {
+  "id": 459,
+  "name": "Black Bed|meta|rot4",
+  "mc": "minecraft:black_bed[facing=east,occupied=false,part=foot]"
+ },
+ {
+  "id": 476,
+  "name": "Engraved Red Sandstone",
+  "mc": "minecraft:chiseled_red_sandstone"
+ },
+ {
+  "id": 493,
+  "name": "Palm Leaves",
+  "mc": "minecraft:jungle_leaves[distance=7,persistent=true,waterlogged=false]"
+ },
+ {
+  "id": 510,
+  "name": "Pine Door|meta|rot3|closed",
+  "mc": "minecraft:spruce_door[facing=north,half=lower,hinge=left,open=false,powered=false]"
+ },
+ {
+  "id": 527,
+  "name": "Plum Door|meta|rot3|open",
+  "mc": "minecraft:acacia_door[facing=north,half=lower,hinge=left,open=true,powered=false]"
+ },
+ {
+  "id": 544,
+  "name": "Cedar Door|meta|rot4|closed",
+  "mc": "minecraft:dark_oak_door[facing=west,half=lower,hinge=left,open=false,powered=false]"
+ },
+ {
+  "id": 561,
+  "name": "Aspen Door|meta|rot4|open",
+  "mc": "minecraft:birch_door[facing=west,half=lower,hinge=left,open=true,powered=false]"
+ },
+ {
+  "id": 578,
+  "name": "_Elm Door Top",
+  "mc": "minecraft:jungle_door[facing=south,half=upper,hinge=left,open=false,powered=false]"
+ },
+ {
+  "id": 595,
+  "name": "_Palm Door Top|meta|rot1|open",
+  "mc": "minecraft:jungle_door[facing=south,half=upper,hinge=left,open=true,powered=false]"
+ },
+ {
+  "id": 612,
+  "name": "Plum Trapdoor|meta|rot2|closed",
+  "mc": "minecraft:acacia_trapdoor[facing=east,half=top,open=false,powered=false,waterlogged=false]"
+ },
+ {
+  "id": 629,
+  "name": "Aspen Trapdoor|meta|rot2|open",
+  "mc": "minecraft:birch_trapdoor[facing=east,half=top,open=true,powered=false,waterlogged=false]"
+ },
+ {
+  "id": 646,
+  "name": "Palm Trapdoor|meta|rot3|closed",
+  "mc": "minecraft:jungle_trapdoor[facing=north,half=top,open=false,powered=false,waterlogged=false]"
+ },
+ {
+  "id": 663,
+  "name": "Maple Slab|meta|rot1|side",
+  "mc": "minecraft:oak_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]"
+ },
+ {
+  "id": 680,
+  "name": "Cedar Slab|meta|rot1|top",
+  "mc": "minecraft:dark_oak_slab[type=top,waterlogged=false]"
+ },
+ {
+  "id": 697,
+  "name": "Palm Slab",
+  "mc": "minecraft:jungle_slab[type=bottom,waterlogged=false]"
+ },
+ {
+  "id": 714,
+  "name": "Grass Slab|meta|rot4|side",
+  "mc": "minecraft:grass_block"
+ },
+ {
+  "id": 731,
+  "name": "Smooth Stone Slab|meta|rot3|side",
+  "mc": "minecraft:smooth_stone_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]"
+ },
+ {
+  "id": 748,
+  "name": "Mossy Stone Slab|meta|rot2|side",
+  "mc": "minecraft:mossy_cobblestone_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]"
+ },
+ {
+  "id": 765,
+  "name": "Smooth Andesite Slab|meta|rot1|side",
+  "mc": "minecraft:polished_andesite_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]"
+ },
+ {
+  "id": 782,
+  "name": "Diorite Slab|meta|rot1|top",
+  "mc": "minecraft:diorite_slab[type=top,waterlogged=false]"
+ },
+ {
+  "id": 799,
+  "name": "Diorite Bricks Slab",
+  "mc": "minecraft:polished_diorite_slab[type=bottom,waterlogged=false]"
+ },
+ {
+  "id": 816,
+  "name": "Smooth Granite Slab|meta|rot4|side",
+  "mc": "minecraft:polished_granite_stairs[facing=west,half=bottom,shape=straight,waterlogged=false]"
+ },
+ {
+  "id": 833,
+  "name": "Sandstone Slab|meta|rot3|side",
+  "mc": "minecraft:sandstone_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]"
+ },
+ {
+  "id": 850,
+  "name": "Marked Sandstone Slab|meta|rot2|side",
+  "mc": "minecraft:cut_sandstone_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]"
+ },
+ {
+  "id": 867,
+  "name": "Smooth Red Sandstone Slab|meta|rot1|side",
+  "mc": "minecraft:smooth_red_sandstone_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]"
+ },
+ {
+  "id": 884,
+  "name": "Red Sandstone Bricks Slab|meta|rot1|top",
+  "mc": "minecraft:cut_red_sandstone_slab[type=top,waterlogged=false]"
+ },
+ {
+  "id": 901,
+  "name": "Vines|meta|rot1|Growing",
+  "mc": "minecraft:vine[east=false,north=false,south=false,up=false,west=false]"
+ },
+ {
+  "id": 918,
+  "name": "Pear Door|meta|rot4|closed",
+  "mc": "minecraft:acacia_door[facing=west,half=lower,hinge=left,open=false,powered=false]"
+ },
+ {
+  "id": 935,
+  "name": "Pear Trapdoor|meta|rot4|open",
+  "mc": "minecraft:acacia_trapdoor[facing=west,half=top,open=true,powered=false,waterlogged=false]"
+ },
+ {
+  "id": 952,
+  "name": "Board",
+  "mc": "minecraft:sign[facing=south,waterlogged=false]"
+ },
+ {
+  "id": 969,
+  "name": "Pumpkin Seeds",
+  "mc": "minecraft:pumpkin_stem[age=7]"
+ },
+ {
+  "id": 986,
+  "name": "Attached Melon Stem",
+  "mc": "minecraft:attached_melon_stem[age=7]"
+ },
+ {
+  "id": 1003,
+  "name": "Patterned Pink Glass",
+  "mc": "minecraft:pink_stained_glass"
+ },
+ {
+  "id": 1020,
+  "name": "Cedar Ladder",
+  "mc": "minecraft:ladder[facing=south,waterlogged=false]"
+ },
+ {
+  "id": 1037,
+  "name": "Pear Ladder|meta|rot2",
+  "mc": "minecraft:ladder[facing=east,waterlogged=false]"
+ },
+ {
+  "id": 1054,
+  "name": "White Carpet",
+  "mc": "minecraft:white_carpet"
+ },
+ {
+  "id": 1071,
+  "name": "Bookshelf|meta|rot4|books2",
+  "mc": "minecraft:bookshelf"
+ },
+ {
+  "id": 1088,
+  "name": "Mailbox|meta|rot1|full",
+  "mc": "minecraft:loom"
+ },
+ {
+  "id": 1105,
+  "name": "Cotton_stage1",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1122,
+  "name": "Mystery Block",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1139,
+  "name": "Red Concrete Slab|meta|rot1|side",
+  "mc": "minecraft:red_concrete"
+ },
+ {
+  "id": 1156,
+  "name": "Orange Concrete Slab|meta|rot1|top",
+  "mc": "minecraft:orange_concrete"
+ },
+ {
+  "id": 1173,
+  "name": "Light Gray Concrete Slab",
+  "mc": "minecraft:light_gray_concrete"
+ },
+ {
+  "id": 1190,
+  "name": "Green Concrete Slab|meta|rot4|side",
+  "mc": "minecraft:green_concrete"
+ },
+ {
+  "id": 1207,
+  "name": "Brown Concrete Slab|meta|rot3|side",
+  "mc": "minecraft:brown_concrete"
+ },
+ {
+  "id": 1224,
+  "name": "Barkless Cherry Log|TreeBase|Cherry",
+  "mc": "minecraft:stripped_cherry_log[axis=y]"
+ },
+ {
+  "id": 1241,
+  "name": "_Cherry Door Top",
+  "mc": "minecraft:cherry_door[facing=south,half=upper,hinge=left,open=false,powered=false]"
+ },
+ {
+  "id": 1258,
+  "name": "Cherry Log|TreeBase|Cherry",
+  "mc": "minecraft:cherry_log[axis=y]"
+ },
+ {
+  "id": 1275,
+  "name": "Iron Spikes",
+  "mc": "minecraft:iron_block"
+ },
+ {
+  "id": 1292,
+  "name": "Loot Chest|meta|rot2",
+  "mc": "minecraft:chest"
+ },
+ {
+  "id": 1309,
+  "name": "Cyan Paintball Explosive",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1326,
+  "name": "Brown Quick Paintball Explosive",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1343,
+  "name": "Blue Seeking Paintball Explosive",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1360,
+  "name": "Black Sticky Paintball Explosive",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1377,
+  "name": "Magenta Strongbed",
+  "mc": "minecraft:magenta_bed[facing=north,occupied=false,part=foot]"
+ },
+ {
+  "id": 1394,
+  "name": "Yellow Strongbed|meta|rot2",
+  "mc": "minecraft:yellow_bed[facing=west,occupied=false,part=foot]"
+ },
+ {
+  "id": 1411,
+  "name": "Pink Strongbed|meta|rot3",
+  "mc": "minecraft:pink_bed[facing=south,occupied=false,part=foot]"
+ },
+ {
+  "id": 1428,
+  "name": "Light Gray Strongbed|meta|rot4",
+  "mc": "minecraft:light_gray_bed[facing=east,occupied=false,part=foot]"
+ },
+ {
+  "id": 1445,
+  "name": "_Purple Strongbed Head",
+  "mc": "minecraft:purple_bed[facing=north,occupied=false,part=head]"
+ },
+ {
+  "id": 1462,
+  "name": "_Brown Strongbed Head|meta|rot2",
+  "mc": "minecraft:brown_bed[facing=west,occupied=false,part=head]"
+ },
+ {
+  "id": 1479,
+  "name": "_Red Strongbed Head|meta|rot3",
+  "mc": "minecraft:red_bed[facing=south,occupied=false,part=head]"
+ },
+ {
+  "id": 1496,
+  "name": "Chili Pepper Plant_stage1",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1513,
+  "name": "Wood Pickaxe",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1530,
+  "name": "Diamond Spade",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1547,
+  "name": "Gold Chestplate",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1564,
+  "name": "White Wood Boots",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1581,
+  "name": "Yellow Wood Helmet",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1598,
+  "name": "Gray Wood Leggings",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1615,
+  "name": "Purple Wood Gauntlets",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1632,
+  "name": "Red Wood Chestplate",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1649,
+  "name": "Bowl",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1666,
+  "name": "INTERNAL_MESH_Iron Hang Glider",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1683,
+  "name": "Grenade Launcher",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1700,
+  "name": "Gold Bow|meta|charging4",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1717,
+  "name": "Gold Crossbow",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1734,
+  "name": "Compass|meta|dir4",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1751,
+  "name": "Watermelon Slice",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1768,
+  "name": "Water Bottle",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1785,
+  "name": "Instant Damage Potion II",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1802,
+  "name": "Strength Potion",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1819,
+  "name": "Regeneration Potion",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1836,
+  "name": "Splash Shield Potion",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1853,
+  "name": "Snowdash",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1870,
+  "name": "Cyan Balloon",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1887,
+  "name": "INTERNAL_MESH_Brown Balloon",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1904,
+  "name": "Blue Popup Tower",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1921,
+  "name": "Black Paintball Gun",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1938,
+  "name": "Yellow Heavy Paintball Gun",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1955,
+  "name": "White Paintball Explosive Item",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1972,
+  "name": "Red Sticky Paintball Explosive Item",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 1989,
+  "name": "Purple Seeking Paintball Explosive Item",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 2006,
+  "name": "Pink Quick Paintball Explosive Item",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 2023,
+  "name": "White Paint Bow|meta|charging2",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 2040,
+  "name": "Orange Paint Bow|meta|charging3",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 2057,
+  "name": "Light Blue Paint Bow|meta|charging4",
+  "mc": "minecraft:dirt"
+ },
+ {
+  "id": 2074,
+  "name": "Blue Paint Bow",
+  "mc": "minecraft:dirt"
+ }
+]

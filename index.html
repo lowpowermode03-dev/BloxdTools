@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BloxdTools — free tools for Bloxd.io creators</title>
+  <meta name="description" content="BloxdTools is a toolbox of browser-based Bloxd.io tools: Seed Finder, Schematic Converter, Bloxd Replay Extractor, Map Painter and Block Explorer — all free, all client-side.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%22%20stop-color%3D%22%234aa3ff%22/%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%233bd3c8%22/%3E%0A%20%20%20%20%3C/linearGradient%3E%0A%20%20%3C/defs%3E%0A%20%20%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%230d1320%22%20stroke%3D%22%23223046%22%20stroke-width%3D%222%22/%3E%0A%20%20%3Cpath%20d%3D%22M18%2044V20h6l10%2014V20h6v24h-6L24%2030v14z%22%20fill%3D%22url%28%23g%29%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2240%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.85%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2228%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.55%22/%3E%0A%3C/svg%3E%0A">
+  <link rel="stylesheet" href="assets/styles.css">
+  <style>
+    /* ---------- hero: left-aligned statement + stats ---------- */
+    .hero {
+      padding: 64px 20px 34px;
+      background:
+        radial-gradient(55% 90% at 12% 0%, rgba(74,163,255,.16), transparent 68%),
+        radial-gradient(40% 70% at 92% 8%, rgba(59,211,200,.09), transparent 70%);
+      border-bottom: 1px solid var(--border);
+    }
+    .hero-inner { max-width: 1040px; margin: 0 auto; }
+    .kicker {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase;
+      color: var(--brand-2); background: rgba(59,211,200,.08);
+      border: 1px solid rgba(59,211,200,.35); border-radius: 999px; padding: 6px 14px;
+      margin-bottom: 20px;
+    }
+    .kicker::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--brand-2); box-shadow: 0 0 10px var(--brand-2); }
+    .hero-row { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; }
+    .hero-logo { width: 92px; height: 92px; flex: none; filter: drop-shadow(0 12px 28px rgba(74,163,255,.4)); }
+    .hero h1 {
+      font-size: clamp(38px, 6.5vw, 62px); line-height: 1.04;
+      margin: 0 0 14px; letter-spacing: -.03em; font-weight: 800;
+      background: linear-gradient(95deg, #eef4fb 15%, #6cb6ff 55%, #3bd3c8 90%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .hero p.lede { color: var(--muted); max-width: 640px; margin: 0; font-size: 17.5px; line-height: 1.6; }
+    .hero p.lede b { color: var(--text); font-weight: 650; }
+    .stats { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 26px; }
+    .stat {
+      font-family: var(--mono); font-size: 12.5px; color: var(--muted);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 999px;
+      padding: 8px 15px;
+    }
+    .stat b { color: var(--text); font-weight: 700; }
+    .cta-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 26px; }
+    .cta {
+      display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px;
+      padding: 13px 22px; border-radius: 12px; text-decoration: none; transition: transform .13s, box-shadow .13s;
+    }
+    .cta:hover { text-decoration: none; transform: translateY(-2px); }
+    .cta.primary {
+      color: #06121f;
+      background: linear-gradient(135deg, #6cb6ff, #3bd3c8);
+      box-shadow: 0 10px 26px rgba(74,163,255,.32);
+    }
+    .cta.ghost { color: var(--text); background: var(--panel); border: 1px solid var(--border); }
+    .cta.ghost:hover { border-color: var(--brand); }
+
+    /* ---------- tools grid ---------- */
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 12px 20px 60px; }
+    .section-label {
+      font-size: 12.5px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase;
+      color: var(--muted); margin: 38px 0 4px; display: flex; align-items: center; gap: 12px;
+    }
+    .section-label::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+    .section-sub { color: var(--muted); margin: 0 0 18px; font-size: 14.5px; }
+
+    .grid { display: grid; gap: 16px; grid-template-columns: 1fr; }
+    @media (min-width: 760px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (min-width: 1020px) { .grid { grid-template-columns: repeat(6, 1fr); }
+      .card { grid-column: span 2; }
+      .card.wide { grid-column: span 3; }
+    }
+
+    .card {
+      display: flex; flex-direction: column;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 18px;
+      padding: 22px; position: relative; overflow: hidden;
+      transition: transform .15s, border-color .15s, box-shadow .15s;
+      color: var(--text); text-decoration: none;
+    }
+    .card::before {
+      content: ""; position: absolute; inset: 0 0 auto 0; height: 3px;
+      background: linear-gradient(90deg, var(--brand), var(--brand-2));
+      opacity: 0; transition: opacity .15s;
+    }
+    .card:hover { text-decoration: none; color: var(--text); transform: translateY(-4px); border-color: #2f4463; box-shadow: 0 16px 38px rgba(0,0,0,.38); }
+    .card:hover::before { opacity: 1; }
+    .card .tag {
+      align-self: flex-start; font-size: 10.5px; font-weight: 800; letter-spacing: .09em;
+      border-radius: 999px; padding: 4px 11px; margin-bottom: 13px;
+    }
+    .tag.new { background: #0e2b1c; color: #43e08a; border: 1px solid #1d5c3c; }
+    .tag.remade { background: #0e1f33; color: #6cb6ff; border: 1px solid #24486e; }
+    .tag.hot { background: #331521; color: #ff7b9c; border: 1px solid #6e2a3f; }
+    .tag.tool { background: #1c1533; color: #a78bfa; border: 1px solid #3d2f66; }
+    .tag.ext { background: #15241f; color: #7fdcb0; border: 1px solid #2a5546; }
+    .card h2 { margin: 0 0 8px; font-size: 21px; letter-spacing: -.01em; }
+    .card p { color: var(--muted); margin: 0 0 14px; flex: 1; font-size: 14.5px; line-height: 1.55; }
+    .card .meta { display: flex; gap: 7px; flex-wrap: wrap; }
+    .card .meta span {
+      font-family: var(--mono); font-size: 11px;
+      background: var(--panel-2); border: 1px solid var(--border);
+      color: var(--muted); border-radius: 7px; padding: 3px 8px;
+    }
+    .card .go { margin-top: 15px; font-weight: 750; font-size: 14.5px; color: var(--brand); letter-spacing: .01em; }
+    .card.primary {
+      background:
+        radial-gradient(85% 65% at 100% 0%, rgba(74,163,255,.17), transparent 62%),
+        var(--panel);
+      border-color: #2a4a70;
+    }
+    .card .subcards { display: grid; gap: 9px; margin-top: 2px; }
+    .card .subcard {
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 11px 13px;
+    }
+    .card .subcard b { display: block; font-size: 13.5px; margin-bottom: 2px; }
+    .card .subcard small { color: var(--muted); font-size: 12.5px; }
+
+    /* ---------- sources / credits ---------- */
+    .sources { margin-top: 42px; }
+    .source-chips { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+    .source-chips a {
+      display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 650;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 9px 14px; color: var(--text); text-decoration: none;
+    }
+    .source-chips a:hover { border-color: var(--brand); text-decoration: none; }
+    .credits {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+      padding: 20px 22px;
+    }
+    .credits h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 12px; }
+    .credits ul {
+      list-style: none; margin: 0; padding: 0;
+      display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    }
+    .credits li a {
+      display: block; background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 13px; font-size: 13px; color: var(--text);
+    }
+    .credits li a:hover { border-color: var(--brand); text-decoration: none; }
+    .credits li a b { color: var(--text); }
+    .credits li a small { display: block; color: var(--muted); margin-top: 1px; }
+
+    footer {
+      border-top: 1px solid var(--border); margin-top: 44px; padding: 22px 20px;
+      text-align: center; color: var(--muted); font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./">
+      <img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%22%20stop-color%3D%22%234aa3ff%22/%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%233bd3c8%22/%3E%0A%20%20%20%20%3C/linearGradient%3E%0A%20%20%3C/defs%3E%0A%20%20%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%230d1320%22%20stroke%3D%22%23223046%22%20stroke-width%3D%222%22/%3E%0A%20%20%3Cpath%20d%3D%22M18%2044V20h6l10%2014V20h6v24h-6L24%2030v14z%22%20fill%3D%22url%28%23g%29%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2240%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.85%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2228%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.55%22/%3E%0A%3C/svg%3E%0A" alt="" width="26" height="26">
+      <span>BloxdTools</span>
+    </a>
+    <nav>
+      <a href="tools/seeds/">Seed Finder</a>
+      <a href="tools/m2b/">Schematic Converter</a>
+      <a href="tools/replay/">Replay Extractor</a>
+      <a href="tools/painter/">Map Painter</a>
+      <a href="tools/blocks/">Blocks</a>
+      <a href="https://github.com/lowpowermode03-dev/BloxdTools" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <div class="hero-inner">
+      <span class="kicker">Bloxd.io toolbox</span>
+      <div class="hero-row">
+        <img class="hero-logo" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%22%20stop-color%3D%22%234aa3ff%22/%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%233bd3c8%22/%3E%0A%20%20%20%20%3C/linearGradient%3E%0A%20%20%3C/defs%3E%0A%20%20%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%230d1320%22%20stroke%3D%22%23223046%22%20stroke-width%3D%222%22/%3E%0A%20%20%3Cpath%20d%3D%22M18%2044V20h6l10%2014V20h6v24h-6L24%2030v14z%22%20fill%3D%22url%28%23g%29%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2240%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.85%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2228%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.55%22/%3E%0A%3C/svg%3E%0A" alt="BloxdTools logo">
+        <div>
+          <h1>BloxdTools</h1>
+          <p class="lede">A toolbox of <b>free, browser-based tools</b> for Bloxd.io creators —
+             find seeds, convert schematics, extract replays, paint maps and look up blocks.
+             <b>Every tool runs its own code in your browser</b> — no installs, no uploads.</p>
+        </div>
+      </div>
+
+      <div class="stats">
+        <span class="stat"><b>5</b> tools</span>
+        <span class="stat"><b>100%</b> client-side</span>
+        <span class="stat"><b>0</b> uploads</span>
+        <span class="stat"><b>no</b> build step</span>
+        <span class="stat"><b>free</b> forever</span>
+      </div>
+
+      <div class="cta-row">
+        <a class="cta primary" href="tools/seeds/">🌱 Open Seed Finder</a>
+        <a class="cta ghost" href="tools/m2b/">⚒ Schematic Converter</a>
+        <a class="cta ghost" href="tools/replay/">🎬 Replay Extractor</a>
+      </div>
+    </div>
+  </section>
+
+  <main class="wrap">
+    <div class="section-label">The toolbox</div>
+    <p class="section-sub">Many different tools, each running the code itself — pick one and go.</p>
+
+    <section class="grid">
+      <a class="card wide primary" href="tools/seeds/">
+        <span class="tag new">MERGED · SEED SCANNER + SEED MAP</span>
+        <h2>🌱 Seed Finder</h2>
+        <p>Two seed tools, one shell. The <b>Seed Map</b> renders the real world generator with
+           waypoints, measurements and a 3D view; the <b>World Explorer</b> adds chunk-level
+           inspection plus the chest &amp; ore scanner. A shared seed bar drives both.</p>
+        <div class="subcards">
+          <div class="subcard"><b>Seed Map</b><small>real worldgen · waypoints · measure · 3D</small></div>
+          <div class="subcard"><b>World Explorer <span style="color:var(--brand-2)">· scanner</span></b><small>chunk info · chest &amp; ore finder · block lookup</small></div>
+        </div>
+        <span class="go">Open Seed Finder →</span>
+      </a>
+
+      <a class="card wide" href="tools/m2b/">
+        <span class="tag remade">COMPLETE REMAKE</span>
+        <h2>⚒ Schematic Converter</h2>
+        <p>Minecraft ⇄ Bloxd.io schematics, rebuilt from scratch: <code>.schem</code>,
+           <code>.schematic</code>, <code>.litematic</code> ⇄ <code>.bloxdschem</code>,
+           with multi-part splitting for Bloxd's chunk limit and a full conversion report.</p>
+        <div class="meta">
+          <span>100% client-side</span><span>byte-tested</span><span>37 tests</span>
+        </div>
+        <span class="go">Open Converter →</span>
+      </a>
+
+      <a class="card" href="tools/replay/">
+        <span class="tag hot">.BLOXDREPLAY DECODER</span>
+        <h2>🎬 Bloxd Replay Extractor</h2>
+        <p>Drop a <code>.bloxdreplay</code> and pull it apart: terrain download, players,
+           mesh entities, spawners, loot chests, mobs, block summary and the complete raw
+           decoded data — with schematic export.</p>
+        <div class="meta"><span>tabbed viewer</span><span>raw JSON</span></div>
+        <span class="go">Open Extractor →</span>
+      </a>
+
+      <a class="card" href="tools/painter/">
+        <span class="tag tool">PAINT · IMPORT · EXPORT</span>
+        <h2>🧱 Map Painter</h2>
+        <p>Paint schematics layer by layer with a searchable block palette, then export
+           <code>.bloxdschem</code> — or import an existing schematic and edit it.
+           Undo, flood fill and chunk guides built in.</p>
+        <div class="meta"><span>layer editor</span><span>auto chunk split</span></div>
+        <span class="go">Open Painter →</span>
+      </a>
+
+      <a class="card" href="tools/blocks/">
+        <span class="tag tool">SEARCHABLE BLOCK TABLE</span>
+        <h2>🧩 Block Explorer</h2>
+        <p>Every Bloxd.io block id with its name and Minecraft equivalent — the same
+           mapping tables the converter uses, instantly searchable.</p>
+        <div class="meta"><span>2,090 blocks</span><span>MC ⇄ Bloxd</span></div>
+        <span class="go">Open Block Explorer →</span>
+      </a>
+    </section>
+
+    <section class="sources">
+      <div class="section-label">Sources &amp; credits</div>
+      <div class="source-chips">
+        <a href="https://github.com/lowpowermode03-dev/FileHosting" target="_blank" rel="noopener">📦 Original tool sources</a>
+        <a href="https://github.com/notIfeanyiPlayzz/BloxdStudio" target="_blank" rel="noopener">🎨 BloxdStudio (companion)</a>
+        <a href="https://github.com/Quentin-X/M2B" target="_blank" rel="noopener">⚒ M2B upstream</a>
+      </div>
+      <div class="credits">
+        <h3>Built from community projects — credit where it's due</h3>
+        <ul>
+          <li><a href="https://github.com/Quentin-X/M2B" target="_blank" rel="noopener"><b>M2B</b> — RealSlothuLT3<small>schematic converter logic (remade here as Schematic Converter)</small></a></li>
+          <li><a href="https://github.com/hansdiewurst" target="_blank" rel="noopener"><b>hansdiewurst</b><small>part of the schematic converting logic</small></a></li>
+          <li><a href="https://github.com/lowpowermode03-dev/FileHosting" target="_blank" rel="noopener"><b>BloxdSeedScanner</b> — fork of NotJohaYT's seed finder<small>world explorer + chest/ore scanner</small></a></li>
+          <li><a href="https://github.com/lowpowermode03-dev/FileHosting" target="_blank" rel="noopener"><b>replayutils</b> — RealSlothuLT3 &amp; Th3SunDragon<small>now the Bloxd Replay Extractor</small></a></li>
+          <li><a href="https://github.com/notIfeanyiPlayzz/BloxdStudio" target="_blank" rel="noopener"><b>BloxdStudio</b> — notIfeanyiPlayzz<small>map &amp; model studio tooling (companion project)</small></a></li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+</body>
+</html>
