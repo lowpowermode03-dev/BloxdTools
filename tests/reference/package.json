@@ -1,0 +1,8 @@
+{
+  "name": "m2b-reference",
+  "private": true,
+  "description": "Original M2B reference bundle (ref.js) + prismarine-nbt used to regenerate golden fixtures",
+  "dependencies": {
+    "prismarine-nbt": "^2.5.0"
+  }
+}

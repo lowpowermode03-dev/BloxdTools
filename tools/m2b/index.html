@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M2B Converter · BloxdTools</title>
+  <meta name="description" content="Convert Minecraft schematics (.schem, .schematic, .litematic) to Bloxd.io (.bloxdschem) and back — free, in your browser.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span>
+      <span class="crumb">/ M2B Converter</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../seeds/">Seed Finder</a>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <h1>Minecraft <span class="arrow">⇄</span> Bloxd.io<br>Schematic Converter</h1>
+      <p class="sub">Drop a file and it converts automatically — <code>.schem</code>, <code>.schematic</code>,
+      <code>.litematic</code> → <code>.bloxdschem</code>, and <code>.bloxdschem</code> → <code>.schem</code>.
+      Everything runs locally in your browser; nothing is uploaded.</p>
+    </section>
+
+    <section class="drop" id="drop" tabindex="0" role="button" aria-label="Choose or drop a schematic file">
+      <input type="file" id="file" accept=".bloxdschem,.schem,.schematic,.litematic" hidden>
+      <div class="drop-inner">
+        <div class="drop-icon" aria-hidden="true">⚒</div>
+        <p class="drop-title">Drag &amp; drop a schematic here</p>
+        <p class="drop-sub">or <button type="button" class="linklike" id="browse">browse your files</button></p>
+        <div class="formats">
+          <span class="fmt mc">Minecraft</span>
+          <span>.schem</span><span>.schematic</span><span>.litematic</span>
+          <span class="fmt bx">Bloxd.io</span>
+          <span>.bloxdschem</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="report hidden" id="report" aria-live="polite">
+      <div class="report-head">
+        <h2 id="report-title">Conversion report</h2>
+        <button type="button" id="reset" class="ghost">Convert another</button>
+      </div>
+      <dl class="stats" id="stats"></dl>
+      <div class="log" id="log"></div>
+      <div class="actions">
+        <button type="button" class="primary" id="download" disabled>Download</button>
+      </div>
+    </section>
+
+    <section class="notes">
+      <div class="note">
+        <h3>How it works</h3>
+        <ul>
+          <li>Builds larger than Bloxd's ~100-chunk schematic limit are split into multiple
+              <code>.bloxdschem</code> files inside a single <code>.zip</code> — the <code>-x&lt;N&gt;</code>
+              suffix is how far along X that part belongs.</li>
+          <li>Blocks with no Bloxd equivalent become dirt; the report counts every substitution.</li>
+          <li>Minecraft Z is mirrored in Bloxd schematics — conversions undo this automatically,
+              so Minecraft → Bloxd → Minecraft round trips are consistent.</li>
+        </ul>
+      </div>
+      <div class="note">
+        <h3>Supported formats</h3>
+        <ul>
+          <li><b>Bloxd.io → Minecraft:</b> <code>.bloxdschem</code> (Sponge <code>.schem</code> output, Java 1.20)</li>
+          <li><b>Minecraft → Bloxd.io:</b> Sponge <code>.schem</code> v1–v3, MCEdit <code>.schematic</code>, Litematica <code>.litematic</code></li>
+          <li>Tile entities (chests, signs…) keep their blocks but not their contents — Bloxd stores
+              block data in its own format.</li>
+        </ul>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <p>BloxdTools M2B — a complete remake of
+        <a href="https://github.com/Quentin-X/M2B" target="_blank" rel="noopener">M2B</a>
+        by RealSlothuLT3 (with schematic logic credited to hansdiewurst), rebuilt for BloxdTools.
+        Unofficial fan tool — not affiliated with Bloxd.io.</p>
+    </footer>
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

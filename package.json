@@ -1,0 +1,10 @@
+{
+  "name": "bloxdtools",
+  "private": true,
+  "type": "module",
+  "description": "BloxdTools — merged Bloxd seed finder (seed map + world explorer scanner) and a remade M2B Minecraft ⇄ Bloxd schematic converter.",
+  "scripts": {
+    "test": "node tests/run-tests.mjs",
+    "fixtures": "node tests/gen-fixtures.mjs"
+  }
+}

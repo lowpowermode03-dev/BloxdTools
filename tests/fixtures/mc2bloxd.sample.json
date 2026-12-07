@@ -1,0 +1,197 @@
+[
+ {
+  "mc": "air",
+  "bloxd": 0,
+  "bloxdName": "Air"
+ },
+ {
+  "mc": "acacia_log",
+  "bloxd": 11,
+  "bloxdName": "Plum Log"
+ },
+ {
+  "mc": "barrel",
+  "bloxd": 204,
+  "bloxdName": "Chest"
+ },
+ {
+  "mc": "black_concrete",
+  "bloxd": 86,
+  "bloxdName": "Black Concrete"
+ },
+ {
+  "mc": "blue_terracotta",
+  "bloxd": 79,
+  "bloxdName": "Blue Baked Clay"
+ },
+ {
+  "mc": "brown_stained_glass",
+  "bloxd": 109,
+  "bloxdName": "Brown Glass"
+ },
+ {
+  "mc": "cherry_trapdoor",
+  "bloxd": 1249,
+  "bloxdName": "Cherry Trapdoor"
+ },
+ {
+  "mc": "cobblestone",
+  "bloxd": 29,
+  "bloxdName": "Messy Stone"
+ },
+ {
+  "mc": "cyan_concrete",
+  "bloxd": 89,
+  "bloxdName": "Cyan Concrete"
+ },
+ {
+  "mc": "dark_oak_wood",
+  "bloxd": 12,
+  "bloxdName": "Cedar Log"
+ },
+ {
+  "mc": "flowering_azalea_leaves",
+  "bloxd": 102,
+  "bloxdName": "Maple Leaves"
+ },
+ {
+  "mc": "gray_carpet",
+  "bloxd": 1044,
+  "bloxdName": "Gray Carpet"
+ },
+ {
+  "mc": "grindstone",
+  "bloxd": 244,
+  "bloxdName": "Artisan Bench"
+ },
+ {
+  "mc": "ladder",
+  "bloxd": 215,
+  "bloxdName": "Maple Ladder"
+ },
+ {
+  "mc": "light_gray_glazed_terracotta",
+  "bloxd": 277,
+  "bloxdName": "Light Gray Ceramic"
+ },
+ {
+  "mc": "lime_wool",
+  "bloxd": 56,
+  "bloxdName": "Lime Wool"
+ },
+ {
+  "mc": "mangrove_slab",
+  "bloxd": 673,
+  "bloxdName": "Plum Slab"
+ },
+ {
+  "mc": "mud_bricks",
+  "bloxd": 487,
+  "bloxdName": "Granite Bricks"
+ },
+ {
+  "mc": "oak_wood",
+  "bloxd": 9,
+  "bloxdName": "Maple Log"
+ },
+ {
+  "mc": "pink_bed",
+  "bloxd": 384,
+  "bloxdName": "Pink Bed"
+ },
+ {
+  "mc": "polished_blackstone_slab",
+  "bloxd": 950,
+  "bloxdName": "Ultra Compressed Messy Stone"
+ },
+ {
+  "mc": "quartz_block",
+  "bloxd": 97,
+  "bloxdName": "White Concrete"
+ },
+ {
+  "mc": "red_sandstone",
+  "bloxd": 474,
+  "bloxdName": "Red Sandstone"
+ },
+ {
+  "mc": "seagrass",
+  "bloxd": 150,
+  "bloxdName": "Grass"
+ },
+ {
+  "mc": "smooth_stone",
+  "bloxd": 31,
+  "bloxdName": "Smooth Stone"
+ },
+ {
+  "mc": "stone_brick_slab",
+  "bloxd": 739,
+  "bloxdName": "Stone Bricks Slab"
+ },
+ {
+  "mc": "stripped_jungle_wood",
+  "bloxd": 24,
+  "bloxdName": "Barkless Elm Log"
+ },
+ {
+  "mc": "tuff",
+  "bloxd": 29,
+  "bloxdName": "Messy Stone"
+ },
+ {
+  "mc": "yellow_bed",
+  "bloxd": 368,
+  "bloxdName": "Yellow Bed"
+ },
+ {
+  "mc": "azalea_bush",
+  "bloxd": 102,
+  "bloxdName": "Maple Leaves"
+ },
+ {
+  "mc": "deepslate_diamond_ore",
+  "bloxd": 45,
+  "bloxdName": "Diamond Ore"
+ },
+ {
+  "mc": "netherite_block",
+  "bloxd": 172,
+  "bloxdName": "Block of Diamond"
+ },
+ {
+  "mc": "polished_basalt",
+  "bloxd": 949,
+  "bloxdName": "Hyper Compressed Messy Stone"
+ },
+ {
+  "mc": "end_stone",
+  "bloxd": 38,
+  "bloxdName": "Sandstone"
+ },
+ {
+  "mc": "cobbled_deepslate_slab",
+  "bloxd": 948,
+  "bloxdName": "Super Compressed Messy Stone"
+ },
+ {
+  "mc": "dried_kelp_block",
+  "bloxd": 4,
+  "bloxdName": "Grass Block"
+ },
+ {
+  "mc": "fletching_table",
+  "bloxd": 244,
+  "bloxdName": "Artisan Bench"
+ },
+ {
+  "mc": "crying_obsidian",
+  "bloxd": 140,
+  "bloxdName": "Obsidian"
+ },
+ {
+  "mc": "chiseled_deepslate",
+  "bloxd": 948,
+  "bloxdName": "Super Compressed Messy Stone"
+ }
+]
