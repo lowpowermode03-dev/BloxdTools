@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Map Painter · BloxdTools</title>
+  <meta name="description" content="Paint Bloxd.io schematics layer by layer in your browser and export .bloxdschem — or import an existing schematic and edit it.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%22%20stop-color%3D%22%234aa3ff%22/%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%233bd3c8%22/%3E%0A%20%20%20%20%3C/linearGradient%3E%0A%20%20%3C/defs%3E%0A%20%20%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%230d1320%22%20stroke%3D%22%23223046%22%20stroke-width%3D%222%22/%3E%0A%20%20%3Cpath%20d%3D%22M18%2044V20h6l10%2014V20h6v24h-6L24%2030v14z%22%20fill%3D%22url%28%23g%29%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2240%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.85%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2228%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.55%22/%3E%0A%3C/svg%3E%0A">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <style>
+    .page { max-width: 1220px; margin: 0 auto; padding: 22px 20px 56px; }
+    .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+    .head h1 { font-size: clamp(24px, 3.6vw, 32px); margin: 0 0 6px; letter-spacing: -.01em; }
+    .head p { color: var(--muted); margin: 0; max-width: 640px; }
+    .layout { display: grid; gap: 16px; grid-template-columns: 1fr; }
+    @media (min-width: 980px) { .layout { grid-template-columns: minmax(0, 1fr) 300px; } }
+
+    .canvas-card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
+    .tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+    .tools .sep { width: 1px; height: 22px; background: var(--border); margin: 0 2px; }
+    .btn {
+      font: inherit; font-size: 13px; font-weight: 650; cursor: pointer;
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 9px; padding: 7px 12px; transition: border-color .12s, background .12s;
+    }
+    .btn:hover { border-color: var(--brand); }
+    .btn.on { background: rgba(74,163,255,.16); border-color: var(--brand); color: #cfe8ff; }
+    .btn.primary { background: linear-gradient(180deg, rgba(74,163,255,.22), rgba(74,163,255,.1)); border-color: #2a4a70; }
+    .btn.ghost { background: transparent; }
+    .layer-wrap { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); flex: 1; min-width: 220px; }
+    .layer-wrap input[type="range"] { flex: 1; accent-color: var(--brand); }
+    .layer-wrap b { font-family: var(--mono); color: var(--text); min-width: 64px; text-align: right; }
+
+    .canvas-wrap { position: relative; overflow: auto; background:
+      repeating-conic-gradient(#0d1219 0% 25%, #10161f 0% 50%) 0 0/24px 24px;
+      border: 1px solid var(--border); border-radius: 12px; }
+    canvas { display: block; image-rendering: pixelated; cursor: crosshair; touch-action: none; }
+    .status { display: flex; gap: 14px; flex-wrap: wrap; font-family: var(--mono); font-size: 12px; color: var(--muted); padding-top: 10px; }
+    .status b { color: var(--text); font-weight: 600; }
+
+    .side { display: flex; flex-direction: column; gap: 14px; }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
+    .panel h3 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+    .panel input[type="search"], .panel input[type="number"], .panel input[type="text"] {
+      width: 100%; box-sizing: border-box; padding: 9px 11px; font-size: 14px; font-family: inherit;
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 9px; color: var(--text);
+    }
+    .panel input:focus { outline: none; border-color: var(--brand); }
+    .pal { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 6px; max-height: 300px; overflow: auto; margin-top: 10px; }
+    .pal button {
+      font: inherit; font-size: 11px; cursor: pointer; text-align: left; line-height: 1.25;
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 9px; padding: 7px 8px; color: var(--text);
+      overflow: hidden;
+    }
+    .pal button:hover { border-color: var(--brand); }
+    .pal button.on { border-color: var(--brand-2); background: rgba(59,211,200,.12); }
+    .pal .sw { display: block; width: 100%; height: 14px; border-radius: 5px; border: 1px solid rgba(255,255,255,.16); margin-bottom: 5px; }
+    .pal .nm { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 650; }
+    .pal .id { display: block; font-family: var(--mono); color: var(--muted); font-size: 10px; }
+    .row { display: flex; gap: 8px; }
+    .row > input { flex: 1; min-width: 0; }
+    .hint { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+    .io { display: flex; flex-direction: column; gap: 8px; }
+    .io label { cursor: pointer; }
+    .io input[type="file"] { display: none; }
+    .btn.block { display: block; width: 100%; text-align: center; box-sizing: border-box; padding: 10px; }
+    .log { font-family: var(--mono); font-size: 12px; color: var(--muted); min-height: 18px; }
+    .log.ok { color: var(--ok); } .log.err { color: var(--bad); }
+    footer { border-top: 1px solid var(--border); margin-top: 40px; padding: 20px; text-align: center; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%22%20stop-color%3D%22%234aa3ff%22/%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%233bd3c8%22/%3E%0A%20%20%20%20%3C/linearGradient%3E%0A%20%20%3C/defs%3E%0A%20%20%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%230d1320%22%20stroke%3D%22%23223046%22%20stroke-width%3D%222%22/%3E%0A%20%20%3Cpath%20d%3D%22M18%2044V20h6l10%2014V20h6v24h-6L24%2030v14z%22%20fill%3D%22url%28%23g%29%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2240%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.85%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2228%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.55%22/%3E%0A%3C/svg%3E%0A" alt="" width="26" height="26">
+      <span>BloxdTools</span>
+      <span class="crumb">/ Map Painter</span>
+    </a>
+    <nav>
+      <a href="../seeds/">Seed Finder</a>
+      <a href="../m2b/">Schematic Converter</a>
+      <a href="../replay/">Replay Extractor</a>
+      <a href="../blocks/">Blocks</a>
+    </nav>
+  </header>
+
+  <main class="page">
+    <div class="head">
+      <div>
+        <h1> Map Painter</h1>
+        <p>Paint Bloxd.io schematics layer by layer and export <code>.bloxdschem</code> —
+           or import one and edit it. Everything runs in your browser.</p>
+      </div>
+    </div>
+
+    <div class="layout">
+      <section class="canvas-card">
+        <div class="tools">
+          <button class="btn on" data-tool="brush" title="B">🖌 Brush</button>
+          <button class="btn" data-tool="eraser" title="E">🧽 Eraser</button>
+          <button class="btn" data-tool="fill" title="F">🪣 Fill</button>
+          <span class="sep"></span>
+          <button class="btn ghost" id="undo" title="Ctrl+Z">↶ Undo</button>
+          <button class="btn ghost" id="clearLayer">Clear layer</button>
+          <span class="sep"></span>
+          <div class="layer-wrap">
+            <span>Layer Y</span>
+            <input id="layer" type="range" min="0" max="31" value="0">
+            <b id="layerLabel">0 / 31</b>
+          </div>
+        </div>
+        <div class="canvas-wrap"><canvas id="cv"></canvas></div>
+        <div class="status">
+          <span>size <b id="stSize">64 × 32 × 64</b></span>
+          <span>brush <b id="stBlock">Grass Block (4)</b></span>
+          <span>layer blocks <b id="stLayerCount">0</b></span>
+          <span>total <b id="stTotal">0</b></span>
+        </div>
+      </section>
+
+      <aside class="side">
+        <div class="panel">
+          <h3>Block palette</h3>
+          <input id="palQ" type="search" placeholder="Search blocks…">
+          <div class="pal" id="pal"></div>
+          <p class="hint">Left-click paints · right-click erases · <b>B/E/F</b> switch tools · <b>[ ]</b> change layer · <b>Ctrl+Z</b> undo.</p>
+        </div>
+
+        <div class="panel">
+          <h3>Canvas size</h3>
+          <div class="row">
+            <input id="sizeX" type="number" min="1" max="512" value="64" title="Width (X)">
+            <input id="sizeY" type="number" min="1" max="128" value="32" title="Height (Y)">
+            <input id="sizeZ" type="number" min="1" max="512" value="64" title="Depth (Z)">
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn block" id="resize">Resize (keeps content)</button>
+          </div>
+          <p class="hint">Width × Height × Depth in blocks. Bloxd chunks are 32³ — larger canvases are split automatically on export.</p>
+        </div>
+
+        <div class="panel">
+          <h3>Import / export</h3>
+          <div class="io">
+            <label class="btn block">📂 Import .bloxdschem<input id="file" type="file" accept=".bloxdschem"></label>
+            <button class="btn primary block" id="export">⬇ Export .bloxdschem</button>
+            <input id="name" type="text" value="BloxdTools painting" aria-label="Schematic name">
+            <div class="log" id="log"></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer>
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module">
+    import { writeBloxdschemParts, parseBloxdschem } from '../m2b/js/bloxd.js';
+    import { makeZip } from '../m2b/js/util.js';
+    import { idToNameJson, m2bJson } from '../m2b/js/blockdata.js';
+
+    // ---- state ----
+    let W = 64, H = 32, D = 64;          // x, y, z
+    let grid = new Uint16Array(W * H * D);
+    let layer = 0;
+    let brush = 4;                        // grass
+    let tool = 'brush';
+    let painting = false, lastCell = null;
+    const undoStack = [];
+
+    const idx = (x, y, z) => x + z * W + y * W * D;
+    const TOTAL_CAP = 4_000_000;          // keep memory sane (~8 MB)
+
+    // ---- palette data ----
+    const nameOf = (id) => idToNameJson[id] ?? `Block ${id}`;
+    const mcById = new Map();
+    for (const [mc, id] of Object.entries(m2bJson)) {
+      if (!mcById.has(id)) mcById.set(id, []);
+      mcById.get(id).push(mc);
+    }
+    // Palette: air + every block reachable through the converter's mapping, by name
+    const paletteIds = [...new Set([0, ...Object.values(m2bJson)])]
+      .sort((a, b) => (a === 0 ? -1 : b === 0 ? 1 : nameOf(a).localeCompare(nameOf(b))));
+
+    // A few hand-picked colours so familiar blocks look right; rest derive from id
+    const COLOR = {
+      0: '#141a24', 2: '#8a5a3b', 4: '#5da944', 5: '#e0d29a', 6: '#b5a89a', 7: '#8d8d8d',
+      8: '#3f6fd8', 9: '#3f6fd8', 11: '#e8e8e8', 12: '#cfc9a8', 13: '#9a8f7a',
+      20: '#7ec8f2', 21: '#d94f4f', 22: '#d94f4f', 28: '#8f8f8f', 30: '#c9c2b4',
+      41: '#f5d76e', 42: '#ffe680', 49: '#3b2f63', 57: '#4a4a55',
+      73: '#7f7f9a', 74: '#a02020', 82: '#a8a8b8', 89: '#6b4a2f',
+      98: '#9aa4b2', 121: '#e8e4d8', 155: '#f2f2f2', 159: '#d8d8d8',
+      162: '#d2b48c', 168: '#556b2f', 251: '#d9d9d9',
+    };
+    const colorOf = (id) => COLOR[id] ?? `hsl(${(id * 47) % 360} 55% 52%)`;
+
+    // ---- dom ----
+    const cv = document.getElementById('cv');
+    const ctx = cv.getContext('2d');
+    const layerInput = document.getElementById('layer');
+    const layerLabel = document.getElementById('layerLabel');
+    const logEl = document.getElementById('log');
+    let cell = 10;
+
+    function log(msg, cls = '') { logEl.textContent = msg; logEl.className = 'log ' + cls; }
+
+    function fitCanvas() {
+      const avail = Math.max(320, cv.parentElement.clientWidth - 2);
+      cell = Math.max(2, Math.min(24, Math.floor(Math.min(avail / W, 640 / D))));
+      const dpr = window.devicePixelRatio || 1;
+      cv.width = W * cell * dpr;
+      cv.height = D * cell * dpr;
+      cv.style.width = (W * cell) + 'px';
+      cv.style.height = (D * cell) + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      draw();
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, W * cell, D * cell);
+      const y = layer;
+      for (let z = 0; z < D; z++) {
+        for (let x = 0; x < W; x++) {
+          const id = grid[idx(x, y, z)];
+          if (id === 0) continue;
+          ctx.fillStyle = colorOf(id);
+          ctx.fillRect(x * cell, z * cell, cell, cell);
+        }
+      }
+      // grid lines (skip when cells are tiny)
+      if (cell >= 5) {
+        ctx.strokeStyle = 'rgba(255,255,255,.05)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = 0; x <= W; x++) { ctx.moveTo(x * cell + .5, 0); ctx.lineTo(x * cell + .5, D * cell); }
+        for (let z = 0; z <= D; z++) { ctx.moveTo(0, z * cell + .5); ctx.lineTo(W * cell, z * cell + .5); }
+        ctx.stroke();
+        // chunk borders (every 32)
+        ctx.strokeStyle = 'rgba(74,163,255,.35)';
+        ctx.beginPath();
+        for (let x = 32; x < W; x += 32) { ctx.moveTo(x * cell + .5, 0); ctx.lineTo(x * cell + .5, D * cell); }
+        for (let z = 32; z < D; z += 32) { ctx.moveTo(0, z * cell + .5); ctx.lineTo(W * cell, z * cell + .5); }
+        ctx.stroke();
+      }
+      updateStatus();
+    }
+
+    function updateStatus() {
+      document.getElementById('stSize').textContent = `${W} × ${H} × ${D}`;
+      document.getElementById('stBlock').textContent = `${nameOf(brush)} (${brush})`;
+      let lc = 0;
+      for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) if (grid[idx(x, layer, z)]) lc++;
+      document.getElementById('stLayerCount').textContent = lc.toLocaleString();
+      let tc = 0;
+      for (let i = 0; i < grid.length; i++) if (grid[i]) tc++;
+      document.getElementById('stTotal').textContent = tc.toLocaleString();
+      layerLabel.textContent = `${layer} / ${H - 1}`;
+    }
+
+    function pushUndo() {
+      undoStack.push({ w: W, h: H, d: D, layer, data: grid.slice() });
+      if (undoStack.length > 40) undoStack.shift();
+    }
+
+    function cellFromEvent(e) {
+      const r = cv.getBoundingClientRect();
+      const x = Math.floor((e.clientX - r.left) / (r.width / W));
+      const z = Math.floor((e.clientY - r.top) / (r.height / D));
+      if (x < 0 || z < 0 || x >= W || z >= D) return null;
+      return { x, z };
+    }
+
+    function paintAt(x, z, id) {
+      const i = idx(x, layer, z);
+      if (grid[i] !== id) { grid[i] = id; return true; }
+      return false;
+    }
+
+    function paintLine(a, b, id) {
+      // Bresenham so fast drags don't leave gaps
+      let x0 = a.x, z0 = a.z;
+      const x1 = b.x, z1 = b.z;
+      const dx = Math.abs(x1 - x0), dz = Math.abs(z1 - z0);
+      const sx = x0 < x1 ? 1 : -1, sz = z0 < z1 ? 1 : -1;
+      let err = dx - dz;
+      for (;;) {
+        paintAt(x0, z0, id);
+        if (x0 === x1 && z0 === z1) break;
+        const e2 = 2 * err;
+        if (e2 > -dz) { err -= dz; x0 += sx; }
+        if (e2 < dx) { err += dx; z0 += sz; }
+      }
+    }
+
+    function floodFill(x, z, id) {
+      const target = grid[idx(x, layer, z)];
+      if (target === id) return;
+      const stack = [[x, z]];
+      const seen = new Uint8Array(W * D);
+      while (stack.length) {
+        const [cx, cz] = stack.pop();
+        if (cx < 0 || cz < 0 || cx >= W || cz >= D) continue;
+        const si = cx + cz * W;
+        if (seen[si]) continue;
+        seen[si] = 1;
+        if (grid[idx(cx, layer, cz)] !== target) continue;
+        grid[idx(cx, layer, cz)] = id;
+        stack.push([cx + 1, cz], [cx - 1, cz], [cx, cz + 1], [cx, cz - 1]);
+      }
+    }
+
+    cv.addEventListener('contextmenu', (e) => e.preventDefault());
+    cv.addEventListener('pointerdown', (e) => {
+      const c = cellFromEvent(e);
+      if (!c) return;
+      cv.setPointerCapture(e.pointerId);
+      pushUndo();
+      painting = true;
+      lastCell = c;
+      const id = (e.button === 2 || tool === 'eraser') ? 0 : brush;
+      if (tool === 'fill' && e.button !== 2) floodFill(c.x, c.z, brush);
+      else paintAt(c.x, c.z, id);
+      draw();
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!painting) return;
+      const c = cellFromEvent(e);
+      if (!c) return;
+      const id = (e.buttons & 2) ? 0 : (tool === 'eraser' ? 0 : brush);
+      if (tool === 'fill') { lastCell = c; return; }
+      if (lastCell) paintLine(lastCell, c, id);
+      else paintAt(c.x, c.z, id);
+      lastCell = c;
+      draw();
+    });
+    addEventListener('pointerup', () => { painting = false; lastCell = null; });
+
+    // ---- tools / layer / undo ----
+    document.querySelectorAll('[data-tool]').forEach((b) => {
+      b.addEventListener('click', () => setTool(b.dataset.tool));
+    });
+    function setTool(t) {
+      tool = t;
+      document.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
+    }
+    layerInput.addEventListener('input', () => { layer = Number(layerInput.value); draw(); });
+    document.getElementById('undo').addEventListener('click', doUndo);
+    function doUndo() {
+      const u = undoStack.pop();
+      if (!u) { log('Nothing to undo'); return; }
+      W = u.w; H = u.h; D = u.d; grid = u.data;
+      layer = Math.min(u.layer, H - 1);
+      layerInput.max = H - 1;
+      layerInput.value = layer;
+      document.getElementById('sizeX').value = W;
+      document.getElementById('sizeY').value = H;
+      document.getElementById('sizeZ').value = D;
+      fitCanvas();
+    }
+    document.getElementById('clearLayer').addEventListener('click', () => {
+      pushUndo();
+      for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) grid[idx(x, layer, z)] = 0;
+      draw();
+      log('Layer cleared');
+    });
+
+    // ---- palette ----
+    const palEl = document.getElementById('pal');
+    function renderPalette(filter = '') {
+      const q = filter.trim().toLowerCase();
+      const list = paletteIds.filter((id) =>
+        !q || String(id) === q || nameOf(id).toLowerCase().includes(q) ||
+        (mcById.get(id) || []).some((m) => m.includes(q)));
+      palEl.innerHTML = list.slice(0, 400).map((id) => `
+        <button data-id="${id}" class="${id === brush ? 'on' : ''}" title="${nameOf(id)}">
+          <span class="sw" style="background:${colorOf(id)}"></span>
+          <span class="nm">${nameOf(id)}</span>
+          <span class="id">${id}</span>
+        </button>`).join('');
+    }
+    palEl.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-id]');
+      if (!b) return;
+      brush = Number(b.dataset.id);
+      renderPalette(document.getElementById('palQ').value);
+      updateStatus();
+    });
+    document.getElementById('palQ').addEventListener('input', (e) => renderPalette(e.target.value));
+
+    // ---- resize ----
+    document.getElementById('resize').addEventListener('click', () => {
+      const nW = Math.max(1, Math.min(512, Number(document.getElementById('sizeX').value) || W));
+      const nH = Math.max(1, Math.min(128, Number(document.getElementById('sizeY').value) || H));
+      const nD = Math.max(1, Math.min(512, Number(document.getElementById('sizeZ').value) || D));
+      if (nW * nH * nD > TOTAL_CAP) { log('That size is too big (max ~4M blocks)', 'err'); return; }
+      pushUndo();
+      const next = new Uint16Array(nW * nH * nD);
+      const cw = Math.min(W, nW), ch = Math.min(H, nH), cd = Math.min(D, nD);
+      for (let y = 0; y < ch; y++) for (let z = 0; z < cd; z++) for (let x = 0; x < cw; x++)
+        next[x + z * nW + y * nW * nD] = grid[idx(x, y, z)];
+      W = nW; H = nH; D = nD; grid = next;
+      layer = Math.min(layer, H - 1);
+      layerInput.max = H - 1; layerInput.value = layer;
+      document.getElementById('sizeX').value = W;
+      document.getElementById('sizeY').value = H;
+      document.getElementById('sizeZ').value = D;
+      fitCanvas();
+      log(`Resized to ${W} × ${H} × ${D}`, 'ok');
+    });
+
+    // ---- import / export ----
+    document.getElementById('file').addEventListener('change', async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try {
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        const s = parseBloxdschem(bytes);
+        const [nW, nH, nD] = s.size.map(Math.ceil);
+        if (nW * nH * nD > TOTAL_CAP || nW < 1 || nH < 1 || nD < 1)
+          throw new Error(`Unsupported size ${s.size.join('×')}`);
+        const next = new Uint16Array(nW * nH * nD);
+        for (const ch of s.chunks) {
+          const [cx, cy, cz] = ch.pos;
+          for (let lx = 0; lx < 32; lx++) {
+            const gx = cx * 32 + lx;
+            if (gx >= nW) continue;
+            for (let ly = 0; ly < 32; ly++) {
+              const gy = cy * 32 + ly;
+              if (gy >= nH) continue;
+              const rowBase = gy * nW * nD;
+              for (let lz = 0; lz < 32; lz++) {
+                const gz = cz * 32 + lz;
+                if (gz >= nD) continue;
+                const id = ch.blocks[(lx << 10) + (ly << 5) + lz];
+                if (id) next[gx + gz * nW + rowBase] = id;
+              }
+            }
+          }
+        }
+        pushUndo();
+        W = nW; H = nH; D = nD; grid = next;
+        layer = 0;
+        layerInput.max = H - 1; layerInput.value = 0;
+        document.getElementById('sizeX').value = W;
+        document.getElementById('sizeY').value = H;
+        document.getElementById('sizeZ').value = D;
+        document.getElementById('name').value = s.name || 'BloxdTools painting';
+        fitCanvas();
+        log(`Imported “${s.name}” — ${nW}×${nH}×${nD}, ${s.chunks.length} chunks`, 'ok');
+      } catch (err) {
+        log(`Import failed: ${err.message || err}`, 'err');
+      }
+      e.target.value = '';
+    });
+
+    document.getElementById('export').addEventListener('click', () => {
+      try {
+        const chunks = [];
+        const cX = Math.ceil(W / 32), cY = Math.ceil(H / 32), cZ = Math.ceil(D / 32);
+        for (let cx = 0; cx < cX; cx++) {
+          for (let cy = 0; cy < cY; cy++) {
+            for (let cz = 0; cz < cZ; cz++) {
+              const blocks = new Array(32768).fill(0);
+              for (let lx = 0; lx < 32; lx++) {
+                const gx = cx * 32 + lx;
+                if (gx >= W) continue;
+                for (let ly = 0; ly < 32; ly++) {
+                  const gy = cy * 32 + ly;
+                  if (gy >= H) continue;
+                  const rowBase = gy * W * D;
+                  for (let lz = 0; lz < 32; lz++) {
+                    const gz = cz * 32 + lz;
+                    if (gz >= D) continue;
+                    const id = grid[gx + gz * W + rowBase];
+                    if (id) blocks[(lx << 10) + (ly << 5) + lz] = id;
+                  }
+                }
+              }
+              // Always include every chunk (dense, cx→cy→cz) so the writer's
+              // part-splitting math — which groups chunks into x-slabs — holds.
+              chunks.push({ pos: [cx, cy, cz], blocks });
+            }
+          }
+        }
+        if (!chunks.length) chunks.push({ pos: [0, 0, 0], blocks: new Array(32768).fill(0) });
+        const name = document.getElementById('name').value.trim() || 'BloxdTools painting';
+        const { parts, sliceSize } = writeBloxdschemParts({ name, pos: [0, 0, 0], size: [W, H, D], chunks });
+        if (parts.length === 1) {
+          download(new Blob([parts[0].bytes], { type: 'application/octet-stream' }), `${name}.bloxdschem`);
+          log(`Exported ${name}.bloxdschem (${chunks.length} chunks)`, 'ok');
+        } else {
+          const named = parts.map((p, i) => ({ name: `${name}-x${i * sliceSize}.bloxdschem`, data: p.bytes }));
+          download(makeZip(named), `${name}.zip`);
+          log(`Split into ${parts.length} parts → ${name}.zip`, 'ok');
+        }
+      } catch (err) {
+        log(`Export failed: ${err.message || err}`, 'err');
+      }
+    });
+
+    function download(blob, filename) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+
+    // ---- keyboard ----
+    addEventListener('keydown', (e) => {
+      if (e.target.matches('input, textarea')) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); doUndo(); return; }
+      const k = e.key.toLowerCase();
+      if (k === 'b') setTool('brush');
+      else if (k === 'e') setTool('eraser');
+      else if (k === 'f') setTool('fill');
+      else if (e.key === '[') { layer = Math.max(0, layer - 1); layerInput.value = layer; draw(); }
+      else if (e.key === ']') { layer = Math.min(H - 1, layer + 1); layerInput.value = layer; draw(); }
+    });
+
+    addEventListener('resize', fitCanvas);
+
+    // ---- init ----
+    renderPalette();
+    fitCanvas();
+    log('Ready — paint, then export.');
+  </script>
+</body>
+</html>

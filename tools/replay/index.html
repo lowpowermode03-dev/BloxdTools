@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
+    <meta name="google-site-verification" content="aak9wFdq5uADqS1_U6YEabfKMqoCXP9iyo63hEQnr_U" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%22%20stop-color%3D%22%234aa3ff%22/%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%233bd3c8%22/%3E%0A%20%20%20%20%3C/linearGradient%3E%0A%20%20%3C/defs%3E%0A%20%20%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%230d1320%22%20stroke%3D%22%23223046%22%20stroke-width%3D%222%22/%3E%0A%20%20%3Cpath%20d%3D%22M18%2044V20h6l10%2014V20h6v24h-6L24%2030v14z%22%20fill%3D%22url%28%23g%29%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2240%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.85%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2228%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.55%22/%3E%0A%3C/svg%3E%0A">
+    <title>Bloxd Replay Extractor · BloxdTools</title>
+    <style>
+        :root {
+            --bg-main: #0b132b;
+            --bg-card: #1c2541;
+            --bg-card-hover: #232e52;
+            --accent: #48cae4;
+            --accent-hover: #00b4d8;
+            --text-main: #edf2f4;
+            --text-muted: #8d99ae;
+            --border: #3a506b;
+            --font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            font-family: var(--font-family);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        header {
+            background-color: var(--bg-card);
+            border-bottom: 1px solid var(--border);
+            padding: 1rem 2rem;
+            text-align: center;
+        }
+
+        h1 {
+            color: var(--accent);
+            font-weight: 700;
+        }
+
+        .file-drop-zone {
+            position: relative;
+            border: 2px dashed var(--accent);
+            border-radius: 8px;
+            padding: 2.5rem 1.5rem;
+            text-align: center;
+            background-color: rgba(72, 202, 228, 0.05);
+            transition: all 0.2s ease-in-out;
+            cursor: pointer;
+            margin-bottom: 1.5rem;
+        }
+
+        .file-drop-zone:hover,
+        .file-drop-zone.dragover {
+            background-color: rgba(72, 202, 228, 0.12);
+            border-color: var(--accent-hover);
+        }
+
+        .file-drop-zone input[type="file"] {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        .drop-zone-text {
+            color: var(--text-main);
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 0.4rem;
+        }
+
+        .drop-zone-subtext {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+        }
+
+        .btn {
+            background-color: var(--accent);
+            color: var(--bg-main);
+            padding: 0.6rem 1.4rem;
+            border-radius: 6px;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .btn:hover {
+            background-color: var(--accent-hover);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .nav-tabs {
+            display: flex;
+            background-color: var(--bg-card);
+            border-bottom: 1px solid var(--border);
+            padding: 0 1rem;
+            gap: 0.5rem;
+            overflow-x: auto;
+        }
+
+        .tab-btn {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            padding: 0.8rem 1.2rem;
+            font-weight: 600;
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .tab-btn:hover {
+            color: var(--text-main);
+        }
+
+        .tab-btn.active {
+            color: var(--accent);
+            border-bottom-color: var(--accent);
+        }
+
+        main {
+            flex: 1;
+            padding: 1.5rem;
+            overflow-y: auto;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 1.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .card h2 {
+            margin-bottom: 1rem;
+            color: var(--accent);
+            font-size: 1.2rem;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 0.5rem;
+        }
+
+        th,
+        td {
+            text-align: left;
+            padding: 0.75rem;
+            border-bottom: 1px solid var(--border);
+            font-size: 0.9rem;
+        }
+
+        th {
+            background-color: rgba(0, 0, 0, 0.2);
+            color: var(--accent);
+        }
+
+        tr:hover {
+            background-color: var(--bg-card-hover);
+        }
+
+        .player-row {
+            cursor: pointer;
+        }
+
+        .details-row {
+            display: none;
+        }
+
+        .details-row.active {
+            display: table-row;
+        }
+
+        .details-row:hover {
+            background-color: transparent;
+        }
+
+        .details-container {
+            padding: 0.5rem 0;
+        }
+
+        .details-table td {
+            padding: 0.35rem 0.75rem;
+            border-bottom: 1px solid rgba(58, 80, 107, 0.4);
+        }
+
+        .details-label {
+            color: var(--text-muted);
+            width: 220px;
+        }
+
+        pre {
+            background-color: rgba(0, 0, 0, 0.3);
+            padding: 1rem;
+            border-radius: 6px;
+            overflow-x: auto;
+            font-family: 'Courier New', Courier, monospace;
+            color: #a9def9;
+            font-size: 0.85rem;
+        }
+
+        .controls-group {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+            margin-top: 1rem;
+            flex-wrap: wrap;
+        }
+
+        input[type="number"] {
+            background: var(--bg-main);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+            padding: 0.5rem;
+            border-radius: 4px;
+            width: 100px;
+        }
+
+        /* --- BloxdTools chrome --- */
+        .bt-topbar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 18px;border-bottom:1px solid #223046;background:linear-gradient(180deg,rgba(74,163,255,.08),transparent);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;position:sticky;top:0;z-index:50;backdrop-filter:blur(8px);background-color:rgba(11,19,43,.85)}
+        .bt-brand{display:flex;align-items:center;gap:9px;font-weight:700;color:#e6edf3;text-decoration:none;font-size:15px}
+        .bt-brand:hover{text-decoration:none;color:#fff}
+        .bt-logo{width:22px;height:22px;border-radius:6px;background:radial-gradient(120% 120% at 0% 0%,#4aa3ff 0%,transparent 60%),radial-gradient(120% 120% at 100% 100%,#3bd3c8 0%,transparent 60%),#0d1320;border:1px solid #223046;display:inline-block}
+        .bt-topbar nav{display:flex;gap:14px;flex-wrap:wrap}
+        .bt-topbar nav a{color:#9fb0c9;text-decoration:none;font-size:13px;font-weight:600}
+        .bt-topbar nav a:hover{color:#4aa3ff}
+    </style>
+</head>
+
+<body>
+
+    <div class="bt-topbar">
+      <a class="bt-brand" href="../../"><span class="bt-logo" aria-hidden="true"></span>BloxdTools</a>
+      <nav>
+        <a href="../seeds/">Seed Finder</a>
+        <a href="../m2b/">Schematic Converter</a>
+        <a href="../painter/">Map Painter</a>
+        <a href="../blocks/">Blocks</a>
+      </nav>
+    </div>
+    
+    <header>
+        <h1>Bloxd Replay Extractor</h1>
+        <br>
+        <p>By RealSlothuLT3 :D</p>
+        <small>(Th3SunDragon did like 99% of the stuff)</small>
+    </header>
+
+    <nav class="nav-tabs">
+        <button class="tab-btn active" onclick="switchTab('terrain', this)">Terrain Download</button>
+        <button class="tab-btn" onclick="switchTab('players', this)">Players</button>
+        <button class="tab-btn" onclick="switchTab('mesh', this)">Mesh Entities</button>
+        <button class="tab-btn" onclick="switchTab('spawners', this)">Spawners</button>
+        <button class="tab-btn" onclick="switchTab('chests', this)">Loot Chests</button>
+        <button class="tab-btn" onclick="switchTab('mobs', this)">Mobs</button>
+        <button class="tab-btn" onclick="switchTab('blocks', this)">Blocks</button>
+        <button class="tab-btn" onclick="switchTab('json', this)">Full JSON</button>
+    </nav>
+
+    <main>
+        <div class="file-drop-zone" id="dropZone">
+            <input type="file" id="fileInput" accept=".bloxdreplay" />
+            <div class="drop-zone-text" id="dropZoneText">Click or Drag & Drop .bloxdreplay File Here</div>
+            <div class="drop-zone-subtext" id="dropZoneSubtext">Supports .bloxdreplay format (version 9)</div>
+        </div>
+
+        <div id="tab-terrain" class="tab-content active">
+            <div class="card">
+                <h2>Export Schematic (.bloxdschem)</h2>
+                <p style="color: var(--text-muted); margin-bottom: 1rem;">Use to get builds from recording. A ZIP file
+                    would be downloaded. Open it and paste the schematic based on the offset given at the end of the
+                    file name. Block edits recorded during the replay are applied, so you get the latest state of each
+                    chunk.</p>
+                <p style="color: var(--text-muted); margin-bottom: 1rem;"><b>Note:</b> "Press to code" boards won't run
+                    after pasting, because their author isn't the world owner. Replace those boards with new ones that
+                    you place yourself.</p>
+                <div class="controls-group">
+                    <label for="maxChunks">Max total chunks per file, including air (lower this if a file
+                        doesn't load):</label>
+                    <input type="number" id="maxChunks" value="200" min="1" />
+                    <button class="btn" id="btnDownloadSchem" disabled onclick="exportSchematic()">Download
+                        .bloxdschem</button>
+                </div>
+                <div id="terrainInfo" style="margin-top: 1.5rem;"></div>
+            </div>
+        </div>
+
+        <div id="tab-players" class="tab-content">
+            <div class="card">
+                <h2>Players (<span id="playerCount">0</span>)</h2>
+                <p style="color: var(--text-muted); margin-bottom: 1rem;">Get recorded players. Click a row for
+                    cosmetics and armour.</p>
+                <table id="playersTable">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Last Pos</th>
+                            <th>Yaw/Pitch</th>
+                            <th>Speed</th>
+                            <th>Held Item</th>
+                            <th>Pose</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="tab-mesh" class="tab-content">
+            <div class="card">
+                <h2>Mesh Records (<span id="meshCount">0</span>)</h2>
+                <p style="color: var(--text-muted); margin-bottom: 1rem;">Gets the positions of mesh entities.</p>
+                <table id="meshTable">
+                    <thead>
+                        <tr>
+                            <th>Mesh type</th>
+                            <th>Position</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="tab-spawners" class="tab-content">
+            <div class="card">
+                <h2>Spawners (<span id="spawnerCount">0</span>)</h2>
+                <p style="color: var(--text-muted); margin-bottom: 1rem;">Uses the rotating spawn orb mesh to get the
+                    positions of spawners.</p>
+                <table id="spawnersTable">
+                    <thead>
+                        <tr>
+                            <th>Type</th>
+                            <th>Block Position</th>
+                            <th>Exact Mesh Position</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="tab-chests" class="tab-content">
+            <div class="card">
+                <h2>Loot Chests (<span id="chestCount">0</span>)</h2>
+                <p style="color: var(--text-muted); margin-bottom: 1rem;">Uses the particle emitting mesh positions to
+                    get unopened loot Chests.</p>
+                <table id="chestsTable">
+                    <thead>
+                        <tr>
+                            <th>Block Position</th>
+                            <th>Mesh Position</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="tab-mobs" class="tab-content">
+            <div class="card">
+                <h2>Mobs (<span id="mobCount">0</span>)</h2>
+                <p style="color: var(--text-muted); margin-bottom: 1rem;">Gets recorded mobs. Some undecoded mobs might
+                    be shown as "67".</p>
+                <table id="mobsTable">
+                    <thead>
+                        <tr>
+                            <th>Type</th>
+                            <th>Variation</th>
+                            <th>Position</th>
+                            <th>Yaw</th>
+                            <th>Speed</th>
+                            <th>Scale</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="tab-blocks" class="tab-content">
+            <div class="card">
+                <h2>Blocks Summary (<span id="blockTypesCount">0</span> unique block types)</h2>
+                <p style="color: var(--text-muted); margin-bottom: 1rem;">Decoded block counts from terrain schematics.
+                </p>
+                <table id="blocksTable">
+                    <thead>
+                        <tr>
+                            <th>Block ID</th>
+                            <th>Block Name</th>
+                            <th>Total Count</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="tab-json" class="tab-content">
+            <div class="card">
+                <h2>Complete Raw Decoded Replay Data</h2>
+                <p style="color: var(--text-muted); margin-bottom: 1rem;">Export the full decoded replay (meta, ticks,
+                    entities, events) as JSON. Chunk byte data is replaced with its length. Large replays can produce
+                    very large files.</p>
+                <button class="btn" id="btnDownloadJson" disabled onclick="downloadJsonFile()">Download Full
+                    JSON</button>
+                <span id="jsonStatus" style="margin-left: 1rem; color: var(--accent); font-size: 0.9rem;"></span>
+            </div>
+        </div>
+    </main>
+
+    <!-- BLOCK_NAMES lives in its own file: copy `const BLOCK_NAMES = {...};` out of your old index.html into block-names.js -->
+    <script src="block-names.js"></script>
+    <script src="bloxd-decoder.js"></script>
+    <script>
+        let fileName = '';
+        let replay = null;      // structured decode result (same as the Node tool)
+        let terrain = [];       // [{x,y,z,blocks}] latest state of each non-empty chunk
+        let parsedData = null;
+        let editsApplied = 0;
+        let editsSkipped = 0;
+        // block-names.js is name -> id, so flip it to id -> name
+        const ID_TO_NAME = Object.fromEntries(Object.entries(BLOCK_NAMES).map(([name, id]) => [id, name]));
+
+        function switchTab(tabId, btn) {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            if (btn) btn.classList.add('active');
+            document.getElementById('tab-' + tabId).classList.add('active');
+        }
+
+        function togglePlayerDetails(index) {
+            const row = document.getElementById(`details-${index}`);
+            if (row) row.classList.toggle('active');
+        }
+
+        function esc(v) {
+            return String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+        }
+        function round(n, p = 6) { return Number.isFinite(n) ? +n.toFixed(p) : n; }
+        function floorPos(p) { return p.map(Math.floor); }
+        function deg(rad) { let d = rad * 180 / Math.PI; d %= 360; if (d < 0) d += 360; return round(d, 3); }
+        function cleanValue(val) {
+            if (!val || val === 'none' || val === 'hat_none' || val === 'back_none' || val === 'profileEffect_none') return 'None';
+            return val;
+        }
+
+        /* ---------------- RLE / chunk helpers ---------------- */
+
+        function readUVarint(buf, off) {
+            let n = 0, mul = 1, i = off;
+            while (i < buf.length) {
+                const b = buf[i++];
+                n += (b & 0x7f) * mul;
+                if (b < 0x80) return { value: n, next: i };
+                mul *= 128;
+                if (mul > 2 ** 42) throw new Error('varint too large');
+            }
+            throw new Error('truncated varint');
+        }
+
+        function readRuns(buf) {
+            const out = [];
+            let p = 0, total = 0;
+            while (p < buf.length) {
+                const a = readUVarint(buf, p); p = a.next;
+                const b = readUVarint(buf, p); p = b.next;
+                out.push([a.value, b.value]);
+                total += a.value;
+            }
+            if (total !== 32768) throw new Error('Invalid chunk size');
+            return out;
+        }
+
+        function unpackChunk(buf) {
+            const a = new Uint32Array(32768);
+            let p = 0;
+            for (const [n, id] of readRuns(buf)) { a.fill(id, p, p + n); p += n; }
+            return a;
+        }
+
+        function varintBytes(v) {
+            const a = [];
+            do { const c = v % 128; v = Math.floor(v / 128); a.push(c | (v ? 128 : 0)); } while (v);
+            return a;
+        }
+
+        function packChunk(a) {
+            const out = [];
+            let n = 1;
+            for (let i = 1; i <= a.length; i++) {
+                if (i < a.length && a[i] === a[i - 1]) n++;
+                else { out.push(...varintBytes(n), ...varintBytes(a[i - 1])); n = 1; }
+            }
+            return new Uint8Array(out);
+        }
+
+        function isChunkEmpty(buf) {
+            for (const [, id] of readRuns(buf)) if (id !== 0) return false;
+            return true;
+        }
+
+        // bloxd.io's own saves store board text twice (text and uncensoredText); replays only record text
+        // boards only showed their text in-game with ownership fields, so this ID is used for all of them
+        const BOARD_OWNER_ID = 'fQVssL_RzkwXNGDSveJ1y';
+
+        function fixBoardData(str) {
+            const data = JSON.parse(str);
+            const shared = data?.persisted?.shared;
+            if (typeof shared?.text !== 'string') return str;
+            shared.uncensoredText ??= shared.text;
+            // boards only showed their text in-game once these ownership fields were present
+            data.persisted.author ??= BOARD_OWNER_ID;
+            data.persisted.builder ??= BOARD_OWNER_ID;
+            data.persisted.builderCanEditCode ??= true;
+            return JSON.stringify(data);
+        }
+
+        /* Same terrain pipeline as the Node tool: initial chunks, chunk add/remove events, then block edits in tick order. */
+        function buildTerrain(r) {
+            const chunks = new Map();
+            editsApplied = 0;
+            editsSkipped = 0;
+            // block data is kept per chunk, keyed by local "x,y,z"
+            const setChunk = (p, rle, shared) => {
+                readRuns(rle);
+                const data = new Map();
+                for (const e of JSON.parse(shared || '[]')) data.set(e.pos.join(','), JSON.stringify(e.data));
+                chunks.set(p.join(','), { p, b: rle, data });
+            };
+            const local = p => p.map(v => ((v % 32) + 32) % 32);
+            const chunkAt = p => chunks.get(p.map(v => Math.floor(v / 32)).join(','));
+            const setData = (q, pos, value) => {
+                // replay change events wrap the text as { string: "..." }
+                const str = typeof value === 'string' ? value : value?.string;
+                const k = local(pos).join(',');
+                if (str) q.data.set(k, str); else q.data.delete(k);
+            };
+
+            r.initialChunks.forEach(c => setChunk(c.chunkPos, c.rle, c.sharedBlockData));
+            for (const t of r.ticks) {
+                for (const e of t.structuralEvents) {
+                    if (e.chunkAdded || e.chunkRemoved) {
+                        const c = e.chunkAdded || e.chunkRemoved;
+                        setChunk([c.chunkX, c.chunkY, c.chunkZ], c.rle, c.sharedBlockData);
+                    }
+                    if (e.wL) {
+                        const p = e.wL.pos;
+                        const q = chunkAt(p);
+                        if (!q) { editsSkipped++; continue; }
+                        const a = unpackChunk(q.b);
+                        const l = local(p);
+                        a[l[0] * 1024 + l[1] * 32 + l[2]] = e.wL.toBlockId;
+                        q.b = packChunk(a);
+                        if (e.wL.toBlockData || e.wL.fromBlockId !== e.wL.toBlockId) setData(q, p, e.wL.toBlockData);
+                        editsApplied++;
+                    }
+                    if (e.setBlockData) {
+                        const q = chunkAt(e.setBlockData.pos);
+                        if (q) setData(q, e.setBlockData.pos, e.setBlockData.toBlockData);
+                    }
+                }
+            }
+
+            const out = [];
+            for (const { p, b, data } of chunks.values()) {
+                if (isChunkEmpty(b)) continue;
+                out.push({ x: p[0], y: p[1], z: p[2], blocks: b, data });
+            }
+            return out.sort((a, b) => a.x - b.x || a.y - b.y || a.z - b.z);
+        }
+
+        function countAllBlocks(chunks) {
+            const counts = {};
+            for (const chunk of chunks) {
+                let bq = 0;
+                const buf = chunk.blocks;
+                while (bq < buf.length) {
+                    const rr = readUVarint(buf, bq); bq = rr.next;
+                    const rb = readUVarint(buf, bq); bq = rb.next;
+                    counts[rb.value] = (counts[rb.value] || 0) + rr.value;
+                }
+            }
+            return counts;
+        }
+
+        /* ---------------- Entities (from tick deltas) ---------------- */
+
+        const MOB_TYPES = new Set(['67', 'Pig', 'Cow', 'Sheep', 'Horse', 'Cave Golem', 'Draugr Zombie', 'Draugr Skeleton', 'Frost Golem', 'Frost Zombie', 'Frost Skeleton', 'Draugr Knight', 'Wolf', 'Bear', 'Deer', 'Stag', 'Gold Watermelon Stag', 'Gorilla', 'Wildcat', 'Magma Golem', 'Draugr Huntress', 'Spirit Golem', 'Spirit Wolf', 'Spirit Bear', 'Spirit Stag', 'Spirit Gorilla', 'Draugr Warper', 'Frost Wraith', 'Draugr Reaver', 'NPC', 'Bobino Musculino', 'Capitano Explovissimo']);
+
+        // Entity field indexes (derived from the old byte-tag layout: tag byte = index * 2)
+        const F = { TYPE: 0, NAME: 1, POS: 2, ROT: 3, SCALE: 4, SPEED: 5, PITCH: 8, HELD: 10, HELD_TIER: 11, POSE: 12, VARIATION: 21 };
+
+        function collectEntities(r) {
+            const ents = new Map();
+            for (const t of r.ticks) {
+                for (const id in t.entities) {
+                    let e = ents.get(id);
+                    if (!e) { e = { id, vals: {}, first: {}, armour: {}, cosmetics: {} }; ents.set(id, e); }
+                    for (const d of t.entities[id]) {
+                        if (d.v === null) continue;
+                        const kind = Object.keys(d.v)[0];
+                        const x = d.v[kind].x;
+                        if (kind === 'EV_armour') { Object.assign(e.armour, x); continue; }
+                        if (kind === 'EV_cosmetics') { Object.assign(e.cosmetics, x); continue; }
+                        if (kind === 'EV_other') continue;
+                        e.vals[d.i] = x;
+                        if (!(d.i in e.first)) e.first[d.i] = x;
+                    }
+                }
+            }
+            return ents;
+        }
+
+        function isVec3(v) { return Array.isArray(v) && v.length >= 3 && v.slice(0, 3).every(n => Number.isFinite(n) && Math.abs(n) < 1e9); }
+
+        function playerDetails(e) {
+            const d = {
+                helmet: 'None', chestplate: 'None', gauntlets: 'None', leggings: 'None', boots: 'None',
+                nameBgColor: 'None', subtitle: 'None', skin: 'None', cape: 'None', nameColor: 'None',
+                profileEffect: 'None', emotes: 'None'
+            };
+            for (const [slot, piece] of Object.entries(e.armour)) {
+                const txt = piece.itemName + (piece.enchantmentTier ? ' ' + piece.enchantmentTier : '');
+                const k = slot.toLowerCase();
+                if (k.includes('helmet')) d.helmet = txt;
+                else if (k.includes('chest')) d.chestplate = txt;
+                else if (k.includes('gaunt')) d.gauntlets = txt;
+                else if (k.includes('legg')) d.leggings = txt;
+                else if (k.includes('boot')) d.boots = txt;
+            }
+            const skin = [];
+            for (const [key, val] of Object.entries(e.cosmetics)) {
+                const k = key.toLowerCase();
+                if (typeof val === 'string' && val.startsWith('{') && val.includes('backgroundColor')) {
+                    try {
+                        const json = JSON.parse(val);
+                        d.nameBgColor = cleanValue(json.backgroundColor);
+                        if (Array.isArray(json.subtitle)) d.subtitle = json.subtitle.map(s => s.str).join('').trim() || 'None';
+                    } catch { }
+                } else if (k.includes('cape')) d.cape = cleanValue(val);
+                else if (k.includes('namecolo')) d.nameColor = cleanValue(val);
+                else if (k.includes('profileeffect')) d.profileEffect = cleanValue(val);
+                else if (k.includes('emote')) d.emotes = cleanValue(String(val).replace(/^emote>/, '').split(',').join(', '));
+                else skin.push(`${key}: ${val}`);
+            }
+            if (skin.length) d.skin = skin.join(', ');
+            return d;
+        }
+
+        function parseEntities(r) {
+            const ents = collectEntities(r);
+            const players = new Map();
+            const mobs = [];
+            const meshRecords = [];
+            const spawnerMap = new Map();
+            const chestMap = new Map();
+
+            for (const e of ents.values()) {
+                const type = e.vals[F.TYPE] ?? e.first[F.TYPE];
+                if (typeof type !== 'string') continue;
+
+                if (type === 'Player') {
+                    const name = e.vals[F.NAME];
+                    if (typeof name !== 'string' || players.has(name) || !isVec3(e.vals[F.POS])) continue;
+                    const rot = isVec3(e.vals[F.ROT]) ? e.vals[F.ROT] : [0, 0, 0];
+                    const pitch = e.vals[F.PITCH];
+                    const speed = e.vals[F.SPEED];
+                    players.set(name, {
+                        entityId: e.id,
+                        name,
+                        position: e.vals[F.POS].slice(0, 3).map(x => round(x, 4)),
+                        yawDegrees: deg(rot[1]),
+                        pitchDegrees: typeof pitch === 'number' ? round(pitch * 180 / Math.PI, 3) : null,
+                        currentMovementSpeed: typeof speed === 'number' ? round(speed, 6) : null,
+                        heldItem: e.vals[F.HELD] ?? null,
+                        heldItemTier: e.vals[F.HELD_TIER] ?? null,
+                        pose: e.vals[F.POSE] ?? null,
+                        details: playerDetails(e)
+                    });
+                    continue;
+                }
+
+                if (type.startsWith('Mesh|')) {
+                    const pos = e.first[F.POS];
+                    if (!isVec3(pos)) continue;
+                    let kind = 'Mesh', opts = null;
+                    const a = type.indexOf('|'), b = type.indexOf('|', a + 1);
+                    if (a >= 0 && b >= 0) { kind = type.slice(a + 1, b); try { opts = JSON.parse(type.slice(b + 1)); } catch { } }
+                    const item = { kind, opts, descriptor: type, position: pos.slice(0, 3).map(x => round(x, 4)) };
+                    meshRecords.push(item);
+
+                    const bn = opts?.blockName;
+                    if (kind === 'BloxdBlock' && typeof bn === 'string' && bn.endsWith('Spawn Orb')) {
+                        const p = floorPos(item.position), k = p.join(',');
+                        if (!spawnerMap.has(k)) spawnerMap.set(k, { type: bn.replace(/ Spawn Orb$/, ''), position: p, meshPosition: item.position });
+                    }
+                    if (kind === 'Box' && opts && opts.width === 0.99 && opts.height === 0.99 && opts.depth === 0.99 && JSON.stringify(opts.diffuseColor) === '[224,225,255]') {
+                        const p = floorPos(item.position), k = p.join(',');
+                        if (!chestMap.has(k)) chestMap.set(k, { position: p, meshPosition: item.position });
+                    }
+                    continue;
+                }
+
+                if (MOB_TYPES.has(type) && isVec3(e.vals[F.POS])) {
+                    const rot = isVec3(e.vals[F.ROT]) ? e.vals[F.ROT] : [0, 0, 0];
+                    const scale = e.vals[F.SCALE];
+                    const speed = e.vals[F.SPEED];
+                    if (typeof scale === 'number' && scale > 0 && scale < 20) {
+                        mobs.push({
+                            type,
+                            variation: typeof e.vals[F.VARIATION] === 'string' ? e.vals[F.VARIATION] : null,
+                            position: e.vals[F.POS].slice(0, 3).map(x => round(x, 4)),
+                            yawDegrees: deg(rot[1]),
+                            currentMovementSpeed: typeof speed === 'number' ? round(speed, 6) : null,
+                            scale: round(scale, 4)
+                        });
+                    }
+                }
+            }
+
+            return {
+                source: fileName,
+                meta: r.meta,
+                players: [...players.values()],
+                spawners: [...spawnerMap.values()],
+                chests: [...chestMap.values()],
+                mobs,
+                meshRecords
+            };
+        }
+
+        /* ---------------- Schematic export ---------------- */
+
+        function avroInt32(n) {
+            let zz = ((n << 1) ^ (n >> 31)) >>> 0;
+            const out = [];
+            while (zz >= 0x80) { out.push((zz & 0x7f) | 0x80); zz >>>= 7; }
+            out.push(zz & 0x7f);
+            return new Uint8Array(out);
+        }
+
+        function concatBuffers(bufs) {
+            const total = bufs.reduce((a, b) => a + b.length, 0);
+            const res = new Uint8Array(total);
+            let off = 0;
+            for (const b of bufs) { res.set(b, off); off += b.length; }
+            return res;
+        }
+
+        // Total chunks a part will contain, including the air chunks added to fill gaps
+        function boxVolume(chunks) {
+            return ['x', 'y', 'z'].reduce((total, k) => {
+                const v = chunks.map(c => c[k]);
+                return total * (Math.max(...v) - Math.min(...v) + 1);
+            }, 1);
+        }
+
+        // Packs slices along X into parts of at most `limit` total chunks. An oversized slice is split along Z, then Y.
+        function splitChunks(chunks, limit, axes = ['x', 'z', 'y']) {
+            if (boxVolume(chunks) <= limit) return [chunks];
+            const [axis, ...rest] = axes;
+            const slices = new Map();
+            for (const c of chunks) {
+                if (!slices.has(c[axis])) slices.set(c[axis], []);
+                slices.get(c[axis]).push(c);
+            }
+            const groups = [];
+            let cur = [];
+            for (const key of [...slices.keys()].sort((a, b) => a - b)) {
+                const slice = slices.get(key);
+                if (cur.length && boxVolume([...cur, ...slice]) > limit) { groups.push(cur); cur = []; }
+                if (boxVolume(slice) > limit) groups.push(...splitChunks(slice, limit, rest));
+                else cur.push(...slice);
+            }
+            if (cur.length) groups.push(cur);
+            return groups;
+        }
+
+        function buildPartSchematic(group, partIndex, totalParts, gMinX, gMinY, gMinZ) {
+            const minX = Math.min(...group.map(c => c.x)), maxX = Math.max(...group.map(c => c.x));
+            const minY = Math.min(...group.map(c => c.y)), maxY = Math.max(...group.map(c => c.y));
+            const minZ = Math.min(...group.map(c => c.z)), maxZ = Math.max(...group.map(c => c.z));
+
+            const offsetX = (minX - gMinX) * 32, offsetY = (minY - gMinY) * 32, offsetZ = (minZ - gMinZ) * 32;
+            // bloxd.io rejects schematics with gaps (400 Bad Request), so fill every missing chunk with air
+            const byPos = new Map(group.map(c => [`${c.x},${c.y},${c.z}`, c.blocks]));
+            const air = packChunk(new Uint32Array(32768));
+            const rel = [];
+            for (let x = minX; x <= maxX; x++)
+                for (let y = minY; y <= maxY; y++)
+                    for (let z = minZ; z <= maxZ; z++)
+                        rel.push({ x: x - minX, y: y - minY, z: z - minZ, blocks: byPos.get(`${x},${y},${z}`) ?? air });
+            const sizeX = (maxX - minX + 1) * 32, sizeY = (maxY - minY + 1) * 32, sizeZ = (maxZ - minZ + 1) * 32;
+
+            const baseName = fileName.replace(/\.bloxdreplay$/i, '');
+            const schemName = totalParts > 1 ? `part${partIndex + 1}_offset[X${offsetX}_Y${offsetY}_Z${offsetZ}]` : baseName;
+
+            const parts = [new Uint8Array([5, 0, 0, 0])];
+            const nameBytes = new TextEncoder().encode(schemName);
+            parts.push(avroInt32(nameBytes.length), nameBytes);
+            parts.push(avroInt32(0), avroInt32(0), avroInt32(0));
+            parts.push(avroInt32(sizeX), avroInt32(sizeY), avroInt32(sizeZ));
+            parts.push(avroInt32(rel.length));
+            for (const c of rel) {
+                parts.push(avroInt32(c.x), avroInt32(c.y), avroInt32(c.z));
+                parts.push(avroInt32(c.blocks.length), c.blocks);
+            }
+            parts.push(avroInt32(0)); // end of chunks
+
+            // block data: positions are relative to this part's origin
+            const blockData = [];
+            for (const c of group) {
+                for (const [key, str] of c.data) {
+                    const [x, y, z] = key.split(',').map(Number);
+                    blockData.push([(c.x - minX) * 32 + x, (c.y - minY) * 32 + y, (c.z - minZ) * 32 + z, str]);
+                }
+            }
+            if (blockData.length) {
+                parts.push(avroInt32(blockData.length));
+                for (const [x, y, z, str] of blockData) {
+                    const bytes = new TextEncoder().encode(fixBoardData(str));
+                    parts.push(avroInt32(x), avroInt32(y), avroInt32(z), avroInt32(bytes.length), bytes);
+                }
+            }
+            for (const v of [0, 0, 0, 0, 0, 0]) parts.push(avroInt32(v)); // end of block data, global x/y/z, two empty lists
+            return { binary: concatBuffers(parts), name: schemName };
+        }
+
+        async function exportSchematic() {
+            if (!terrain.length) return alert('No terrain chunks found.');
+            const btn = document.getElementById('btnDownloadSchem');
+            btn.disabled = true;
+            btn.innerText = 'Creating ZIP...';
+            try {
+                const gMinX = Math.min(...terrain.map(c => c.x));
+                const gMinY = Math.min(...terrain.map(c => c.y));
+                const gMinZ = Math.min(...terrain.map(c => c.z));
+
+                const limitInput = parseInt(document.getElementById('maxChunks').value, 10);
+                const maxChunks = (isNaN(limitInput) || limitInput < 1) ? 200 : limitInput;
+
+                const groups = splitChunks(terrain, maxChunks);
+                const zip = new JSZip();
+                groups.forEach((group, index) => {
+                    const { binary, name } = buildPartSchematic(group, index, groups.length, gMinX, gMinY, gMinZ);
+                    zip.file(`${name}.bloxdschem`, binary);
+                });
+
+                const zipName = fileName.replace(/\.bloxdreplay$/i, '') + '_schematics.zip';
+                const blob = await zip.generateAsync({ type: 'blob' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = zipName;
+                a.click();
+            } finally {
+                btn.disabled = false;
+                btn.innerText = 'Download .bloxdschem';
+            }
+        }
+
+        function downloadJsonFile() {
+            const status = document.getElementById('jsonStatus');
+            status.innerText = 'Building JSON...';
+            setTimeout(() => {
+                try {
+                    const json = JSON.stringify(replay, (k, v) => v instanceof Uint8Array ? { bytes: v.length } : v);
+                    const blob = new Blob([json], { type: 'application/json' });
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = fileName.replace(/\.bloxdreplay$/i, '') + '.json';
+                    a.click();
+                    status.innerText = 'Done';
+                } catch (e) {
+                    status.innerText = 'Failed: ' + e.message;
+                }
+            }, 20);
+        }
+
+        /* ---------------- File loading + UI ---------------- */
+
+        const fileInput = document.getElementById('fileInput');
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) handleFile(file);
+        });
+
+        const dropZone = document.getElementById('dropZone');
+        dropZone.addEventListener('dragover', () => dropZone.classList.add('dragover'));
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+        dropZone.addEventListener('drop', () => dropZone.classList.remove('dragover'));
+
+        function handleFile(file) {
+            fileName = file.name;
+            const text = document.getElementById('dropZoneText');
+            text.innerText = `Processing: ${fileName}...`;
+            document.getElementById('dropZoneSubtext').innerText = `${(file.size / 1024 / 1024).toFixed(2)} MB`;
+            document.getElementById('btnDownloadSchem').disabled = true;
+            document.getElementById('btnDownloadJson').disabled = true;
+
+            const reader = new FileReader();
+            reader.onload = (evt) => {
+                setTimeout(() => {
+                    try {
+                        replay = window.BloxdDecoder.decodeReplay(new Uint8Array(evt.target.result));
+                        terrain = buildTerrain(replay);
+                        parsedData = parseEntities(replay);
+                        renderUI();
+                        text.innerText = `Loaded: ${fileName}`;
+                    } catch (err) {
+                        console.error(err);
+                        text.innerText = `Failed to load ${fileName}: ${err.message}`;
+                    }
+                }, 30);
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function renderUI() {
+            document.getElementById('btnDownloadSchem').disabled = !terrain.length;
+            document.getElementById('btnDownloadJson').disabled = false;
+
+            const m = replay.meta;
+            document.getElementById('terrainInfo').innerHTML =
+                `<p style="color:var(--accent)">Found <b>${terrain.length}</b> non-empty 32x32x32 terrain chunks ` +
+                `(${replay.initialChunks.length} initial, ${editsApplied} block edits applied` +
+                `${editsSkipped ? `, ${editsSkipped} skipped (no chunk recorded)` : ''}).</p>` +
+                `<p style="color:var(--text-muted);margin-top:0.5rem">${esc(m.gameNameWithVariation)} — recorded ${esc(m.recordedAt)} — ${replay.ticks.length} ticks</p>`;
+
+            const blockCounts = countAllBlocks(terrain);
+            const sortedBlocks = Object.entries(blockCounts).sort((a, b) => b[1] - a[1]);
+            document.getElementById('blockTypesCount').innerText = sortedBlocks.length;
+            document.getElementById('blocksTable').querySelector('tbody').innerHTML = sortedBlocks.map(([id, count]) =>
+                `<tr><td><b>${id}</b></td><td>${esc(ID_TO_NAME[id] || 'Unknown Block')}</td><td>${count}</td></tr>`
+            ).join('');
+
+            document.getElementById('playerCount').innerText = parsedData.players.length;
+            const tbody = document.getElementById('playersTable').querySelector('tbody');
+            tbody.innerHTML = '';
+            parsedData.players.forEach((p, idx) => {
+                const d = p.details;
+                const mainRow = document.createElement('tr');
+                mainRow.className = 'player-row';
+                mainRow.onclick = () => togglePlayerDetails(idx);
+                mainRow.innerHTML = `
+                    <td><b>${esc(p.name)}</b></td>
+                    <td>[${p.position.join(', ')}]</td>
+                    <td>${p.yawDegrees}° / ${p.pitchDegrees ?? 0}°</td>
+                    <td>${p.currentMovementSpeed ?? '-'}</td>
+                    <td>${esc(p.heldItem ?? '-')}</td>
+                    <td>${esc(p.pose ?? '-')}</td>`;
+
+                const detailsRow = document.createElement('tr');
+                detailsRow.id = `details-${idx}`;
+                detailsRow.className = 'details-row';
+                const rows = [
+                    ['Helmet', d.helmet], ['Chestplate', d.chestplate], ['Gauntlets', d.gauntlets],
+                    ['Leggings', d.leggings], ['Boots', d.boots], ['Name Tag Background', d.nameBgColor],
+                    ['Name Tag Subtitle', d.subtitle], ['Skin & Cosmetics', d.skin], ['Cape', d.cape],
+                    ['Name Color', d.nameColor], ['Profile Effect', d.profileEffect], ['Emotes', d.emotes]
+                ];
+                detailsRow.innerHTML = `<td colspan="6"><div class="details-container"><table class="details-table">` +
+                    rows.map(([l, v]) => `<tr><td class="details-label">${l}</td><td>${esc(v)}</td></tr>`).join('') +
+                    `</table></div></td>`;
+                tbody.appendChild(mainRow);
+                tbody.appendChild(detailsRow);
+            });
+
+            document.getElementById('meshCount').innerText = parsedData.meshRecords.length;
+            document.getElementById('meshTable').querySelector('tbody').innerHTML = parsedData.meshRecords.map(m =>
+                `<tr><td><b>${esc(m.kind)}</b></td><td>[${m.position.join(', ')}]</td><td>${esc(m.descriptor)}</td></tr>`
+            ).join('');
+
+            document.getElementById('spawnerCount').innerText = parsedData.spawners.length;
+            document.getElementById('spawnersTable').querySelector('tbody').innerHTML = parsedData.spawners.map(s =>
+                `<tr><td><b>${esc(s.type)}</b></td><td>[${s.position.join(', ')}]</td><td>[${s.meshPosition.join(', ')}]</td></tr>`
+            ).join('');
+
+            document.getElementById('chestCount').innerText = parsedData.chests.length;
+            document.getElementById('chestsTable').querySelector('tbody').innerHTML = parsedData.chests.map(c =>
+                `<tr><td>[${c.position.join(', ')}]</td><td>[${c.meshPosition.join(', ')}]</td></tr>`
+            ).join('');
+
+            document.getElementById('mobCount').innerText = parsedData.mobs.length;
+            document.getElementById('mobsTable').querySelector('tbody').innerHTML = parsedData.mobs.map(m =>
+                `<tr><td><b>${esc(m.type)}</b></td><td>${esc(m.variation ?? '-')}</td><td>[${m.position.join(', ')}]</td><td>${m.yawDegrees}°</td><td>${m.currentMovementSpeed ?? '-'}</td><td>${m.scale ?? '-'}</td></tr>`
+            ).join('');
+        }
+    </script>
+</body>
+
+</html>

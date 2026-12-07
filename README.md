@@ -1,9 +1,10 @@
 # BloxdTools
 
-**BloxdTools** is a free, browser-based toolbox for [Bloxd.io](https://bloxd.io) creators.
-It merges the **BloxdSeedScanner** and the **Bloxd seed finder/map** into one Seed Finder
-shell, and ships a **complete remake of M2B** — the Minecraft ⇄ Bloxd.io schematic
-converter. Everything runs client-side: no servers, no uploads, no build step.
+**BloxdTools** is a free, browser-based toolbox for [Bloxd.io](https://bloxd.io) creators —
+many different tools, each running its own code in your browser: a merged **Seed Finder**,
+the **Schematic Converter** (complete remake of M2B), the **Bloxd Replay Extractor**,
+a **Map Painter** and a **Block Explorer**. Everything runs client-side: no servers,
+no uploads, no build step.
 
 ## Tools
 
@@ -18,7 +19,7 @@ Two seed tools merged into one page with a shared seed bar:
 Applying a seed from the shared bar reloads the map with `#seed=…` and drives the
 explorer's own seed form in place.
 
-### ⚒ M2B Converter — `tools/m2b/`
+### ⚒ Schematic Converter — `tools/m2b/`
 A ground-up remake of [M2B](https://github.com/Quentin-X/M2B) (original by
 RealSlothuLT3, schematic logic credited to hansdiewurst):
 
@@ -38,6 +39,25 @@ Fixes over the original M2B:
   width into every part)
 - Unknown Bloxd ids fall back to dirt instead of crashing
 
+### 🎬 Bloxd Replay Extractor — `tools/replay/`
+An in-browser decoder for `.bloxdreplay` files (based on `replayutils` by
+RealSlothuLT3 & Th3SunDragon, originally titled "Bloxd Replay Hacks"). Tabbed viewer for
+terrain download, players, mesh entities, spawners, loot chests, mobs, a block summary
+and the complete raw decoded data — plus `.bloxdschem` export of the replayed terrain.
+Only the decoder core and block tables are used; the page chrome is BloxdTools'.
+
+### 🧱 Map Painter — `tools/painter/`
+Layer-by-layer schematic editor that runs entirely in the browser:
+
+- Paint with a searchable block palette (the converter's own mapping tables)
+- Brush / eraser / fill, undo, layer jump (`[` `]`), chunk guides
+- Import an existing `.bloxdschem`, edit it, export it back (auto multi-part `.zip`
+  over the chunk limit, via the converter's own writer)
+
+### 🧩 Block Explorer — `tools/blocks/`
+Searchable table of every Bloxd.io block id with its name and Minecraft equivalent —
+straight from the converter's mapping tables (2,090 ids).
+
 ## Development
 
 ```bash
@@ -55,10 +75,13 @@ node tests/gen-fixtures.mjs
 Layout:
 
 ```
-index.html               ← BloxdTools landing page
+index.html               ← BloxdTools landing page (the toolbox)
 assets/                  ← shared theme + logo
 tools/seeds/             ← merged seed finder (shell + both apps)
-tools/m2b/               ← remade converter (ES modules, no build)
+tools/m2b/               ← Schematic Converter (ES modules, no build)
+tools/replay/            ← Bloxd Replay Extractor (decoder + viewer)
+tools/painter/           ← Map Painter (layer editor)
+tools/blocks/            ← Block Explorer (mapping tables UI)
 tests/                   ← golden fixtures + reference-bundle test suite
 .github/workflows/       ← CI: tests, then GitHub Pages deploy
 ```
@@ -70,6 +93,9 @@ tests/                   ← golden fixtures + reference-bundle test suite
 - **BloxdSeedScanner** — fork of NotJohaYT's seed finder with chest/ore scanning
   (via [lowpowermode03-dev/FileHosting](https://github.com/lowpowermode03-dev/FileHosting))
 - **Bloxd Seed Map / SeedFinder** by KBloxdz
+- **replayutils / "Bloxd Replay Hacks"** by RealSlothuLT3 & Th3SunDragon (via
+  [lowpowermode03-dev/FileHosting](https://github.com/lowpowermode03-dev/FileHosting)) —
+  now the Bloxd Replay Extractor
 - **BloxdStudio** by notIfeanyiPlayzz — companion map & model studio
 - Block metadata derived from the Bloxd.io community
 
