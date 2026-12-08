@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Block Stack Calculator · BloxdTools</title>
+  <meta name="description" content="How many blocks does your build need? Solid boxes, hollow shells, walls and floors converted into stacks of 64, inventories and chests.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%20height%3D%2264%22%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%231c1b18%2F%3E%3Crect%20x%3D%2224%22%20y%3D%2213%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23d93a0f%22%2F%3E%3Crect%20x%3D%2235%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%20opacity%3D%22.72%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <style>
+    .page { max-width: 940px; margin: 0 auto; padding: 30px 20px 60px; }
+    .page h1 { font-size: clamp(26px, 4vw, 36px); margin: 0 0 8px; letter-spacing: -.02em; }
+    .page .lede { color: var(--muted); margin: 0 0 24px; max-width: 680px; }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
+    .dims { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; max-width: 420px; }
+    .dims label { display: block; font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; }
+    .dims input {
+      width: 100%; box-sizing: border-box; padding: 10px 11px; font-size: 15.5px;
+      font-family: var(--mono); background: var(--panel-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 9px;
+    }
+    .dims input:focus { outline: none; border-color: var(--brand); }
+    .modes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+    .modes button {
+      font: inherit; font-size: 13.5px; font-weight: 650; cursor: pointer;
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 999px; padding: 8px 15px;
+    }
+    .modes button:hover { border-color: var(--brand); }
+    .modes button.on { background: rgba(217,58,15,.1); border-color: var(--brand); color: #a02d0a; }
+    .modes .desc { width: 100%; color: var(--muted); font-size: 13px; margin-top: 4px; }
+    .out { display: grid; gap: 14px; grid-template-columns: 1fr; margin-top: 16px; }
+    @media (min-width: 760px) { .out { grid-template-columns: repeat(3, 1fr); } }
+    .stat {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 18px;
+    }
+    .stat .big { font-family: var(--mono); font-size: clamp(26px, 4vw, 34px); font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+    .stat .lbl { color: var(--muted); font-size: 12.5px; text-transform: uppercase; letter-spacing: .07em; font-weight: 700; margin-top: 4px; }
+    .stat .sub { color: var(--muted); font-size: 13px; margin-top: 8px; }
+    .stat .sub b { color: var(--text); }
+    .err { color: var(--bad); font-size: 13.5px; margin-top: 10px; min-height: 18px; }
+    .note { margin-top: 16px; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%20height%3D%2264%22%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%231c1b18%2F%3E%3Crect%20x%3D%2224%22%20y%3D%2213%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23d93a0f%22%2F%3E%3Crect%20x%3D%2235%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%20opacity%3D%22.72%22%2F%3E%3C%2Fsvg%3E" alt="" width="26" height="26">
+      <span>BloxdTools</span>
+      <span class="crumb">/ Block Stack Calculator</span>
+    </a>
+    <nav>
+      <a href="../m2b/">Converter</a>
+      <a href="../replay/">Replay</a>
+      <a href="../painter/">Painter</a>
+      <a href="../blocks/">Blocks</a>
+    </nav>
+  </header>
+
+  <main class="page">
+    <h1>Block Stack Calculator</h1>
+    <p class="lede">Plan a build: enter the box you want to fill and get the exact block
+       count — plus how many stacks of 64, inventories and chests that is.</p>
+
+    <section class="panel">
+      <div class="dims">
+        <div><label for="dw">Width (X)</label><input id="dw" type="number" value="16" min="1" max="1024"></div>
+        <div><label for="dl">Length (Z)</label><input id="dl" type="number" value="16" min="1" max="1024"></div>
+        <div><label for="dh">Height (Y)</label><input id="dh" type="number" value="8" min="1" max="1024"></div>
+      </div>
+      <div class="modes" id="modes">
+        <button data-mode="solid" class="on">Solid box</button>
+        <button data-mode="hollow">Hollow shell</button>
+        <button data-mode="walls">Walls only</button>
+        <button data-mode="floor">Floor / platform</button>
+        <span class="desc" id="modedesc"></span>
+      </div>
+      <div class="err" id="err"></div>
+    </section>
+
+    <section class="out">
+      <div class="stat">
+        <div class="big" id="blocks">—</div>
+        <div class="lbl">blocks needed</div>
+        <div class="sub" id="shape"></div>
+      </div>
+      <div class="stat">
+        <div class="big" id="stacks">—</div>
+        <div class="lbl">stacks of 64</div>
+        <div class="sub" id="stacksub"></div>
+      </div>
+      <div class="stat">
+        <div class="big" id="loads">—</div>
+        <div class="lbl">inventories / chests</div>
+        <div class="sub" id="loadsub"></div>
+      </div>
+    </section>
+
+    <p class="note">An inventory here means 20 stacks of 64 (1,280 blocks); a chest means
+       27 stacks (1,728 blocks). Counts assume every block is placeable as-is.</p>
+  </main>
+
+  <script type="module">
+    import { compute, parseDim, STACK, INVENTORY_STACKS, CHEST_STACKS } from './calc.js';
+
+    const $ = id => document.getElementById(id);
+    const MODE_DESC = {
+      solid: 'Every block in the box — foundations, pillars, solid statues.',
+      hollow: 'Just the six outer faces; the inside stays empty (min 2×2).',
+      walls: 'Four side walls at the given height — no floor, no roof.',
+      floor: 'A single W×L platform layer; height is ignored.',
+    };
+    let mode = 'solid';
+
+    function render() {
+      const w = parseDim($('dw').value);
+      const l = parseDim($('dl').value);
+      const h = parseDim($('dh').value);
+      const err = $('err');
+      if (w === null || l === null || h === null) {
+        err.textContent = 'Dimensions must be whole numbers between 1 and 1024.';
+        return;
+      }
+      const r = compute(w, l, h, mode);
+      if (!r) {
+        err.textContent = mode === 'hollow'
+          ? 'A hollow shell needs width and length of at least 2.'
+          : 'Those dimensions do not work for this shape.';
+        return;
+      }
+      err.textContent = '';
+      $('modedesc').textContent = MODE_DESC[mode];
+
+      $('blocks').textContent = r.count.toLocaleString();
+      $('shape').innerHTML = mode === 'floor'
+        ? `<b>${w}×${l}</b> platform · 1 layer`
+        : `<b>${w}×${l}×${h}</b> ${mode === 'walls' ? 'perimeter' : mode} · ${r.layers} layer${r.layers === 1 ? '' : 's'}`;
+
+      $('stacks').textContent = r.stacksTotal.toLocaleString();
+      $('stacksub').innerHTML = `<b>${r.fullStacks}</b> full + <b>${r.remainder}</b> loose (${STACK}/stack)`;
+
+      $('loads').textContent = r.inventories > 0
+        ? r.inventories.toLocaleString()
+        : `${(r.count / (STACK * INVENTORY_STACKS)).toFixed(1)}`;
+      $('loadsub').innerHTML =
+        `≈ <b>${(r.count / (STACK * INVENTORY_STACKS)).toFixed(1)}</b> inventories · ` +
+        `<b>${(r.count / (STACK * CHEST_STACKS)).toFixed(1)}</b> chests`;
+    }
+
+    $('modes').addEventListener('click', e => {
+      const btn = e.target.closest('button[data-mode]');
+      if (!btn) return;
+      mode = btn.dataset.mode;
+      $('modes').querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
+      render();
+    });
+    ['dw', 'dl', 'dh'].forEach(id => $(id).addEventListener('input', render));
+    render();
+  </script>
+</body>
+</html>

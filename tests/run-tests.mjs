@@ -179,5 +179,70 @@ console.log('\n[9] ZIP writer produces valid archives');
   check('local header signature present', buf.includes(Buffer.from([0x50, 0x4b, 0x03, 0x04])));
 }
 
+// ---------------------------------------------------------------- coordinate calculator
+console.log('\n[10] coordinate calculator math');
+{
+  const { compare, parseTriple, toChunk, fmt, axisLabel } = await import('../tools/coords/calc.js');
+
+  check('parseTriple comma form', deepEq(parseTriple('12, -64, 300'), { x: 12, y: -64, z: 300 }));
+  check('parseTriple space form', deepEq(parseTriple('1 2 3'), { x: 1, y: 2, z: 3 }));
+  check('parseTriple rejects 2 numbers', parseTriple('1 2') === null);
+  check('parseTriple rejects text', parseTriple('a b c') === null);
+
+  check('toChunk boundaries', toChunk(0) === 0 && toChunk(31) === 0 && toChunk(32) === 1
+    && toChunk(-1) === -1 && toChunk(-32) === -1 && toChunk(-33) === -2);
+
+  const east = compare({ x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 });
+  check('east bearing 90°', east.bearingDeg === 90 && east.compass === 'E');
+  check('east distances', east.straight === 10 && east.horizontal === 10 && east.manhattan === 10);
+
+  const north = compare({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -10 });
+  check('north bearing 0°', north.bearingDeg === 0 && north.compass === 'N');
+
+  const up = compare({ x: 0, y: 0, z: 0 }, { x: 0, y: 10, z: 0 });
+  check('same column heading', up.compass === null && up.heading === 'straight 10 up');
+
+  const down = compare({ x: 5, y: 64, z: 5 }, { x: 5, y: 59, z: 5 });
+  check('down heading', down.heading === 'straight 5 down');
+
+  const diag = compare({ x: 0, y: 0, z: 0 }, { x: 30, y: 4, z: -30 });
+  check('diag chunk delta', diag.chunkDelta.x === 0 && diag.chunkDelta.z === -1);
+
+  check('fmt integers', fmt(12) === '12' && fmt(1.25) === '1.25');
+  check('axisLabel', axisLabel(3, 'east', 'west') === '3 east'
+    && axisLabel(-2, 'east', 'west') === '2 west'
+    && axisLabel(0, 'east', 'west') === '0');
+}
+
+// ---------------------------------------------------------------- stack calculator
+console.log('\n[11] block stack calculator math');
+{
+  const { compute, parseDim, STACK, INVENTORY_STACKS } = await import('../tools/stack/calc.js');
+
+  const solid = compute(16, 16, 8, 'solid');
+  check('solid count', solid && solid.count === 2048);
+  check('solid stacks', solid.fullStacks === 32 && solid.remainder === 0 && solid.stacksTotal === 32);
+  check('solid inventories', solid.inventories === 1 && solid.invRemainder === 2048 - INVENTORY_STACKS * STACK);
+
+  const odd = compute(4, 5, 5, 'solid');
+  check('remainder path', odd.count === 100 && odd.fullStacks === 1 && odd.remainder === 36 && odd.stacksTotal === 2);
+
+  const hollow = compute(16, 16, 8, 'hollow');
+  check('hollow shell', hollow.count === 2048 - 14 * 14 * 6);
+
+  const hollowFlat = compute(16, 16, 1, 'hollow');
+  check('hollow height 1 = full box', hollowFlat.count === 256);
+
+  const walls = compute(16, 16, 8, 'walls');
+  check('walls perimeter', walls.count === (2 * (16 + 16) - 4) * 8);
+
+  const floor = compute(16, 16, 99, 'floor');
+  check('floor ignores height', floor.count === 256 && floor.layers === 1);
+
+  check('hollow rejects 1-wide', compute(1, 16, 8, 'hollow') === null);
+  check('parseDim ok', parseDim('16') === 16 && parseDim('7.4') === 7);
+  check('parseDim rejects', parseDim('0') === null && parseDim('abc') === null && parseDim('1025') === null);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

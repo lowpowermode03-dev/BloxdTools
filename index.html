@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BloxdTools — free tools for Bloxd.io creators</title>
-  <meta name="description" content="BloxdTools is a toolbox of browser-based Bloxd.io tools: Schematic Converter, Bloxd Replay Extractor, Map Painter and Block Explorer — all free, all client-side.">
+  <meta name="description" content="BloxdTools is a toolbox of browser-based Bloxd.io tools: Schematic Converter, Bloxd Replay Extractor, Map Painter, Block Explorer, coordinate and block-stack calculators — all free, all client-side.">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%231c1b18%22%2F%3E%3Crect%20x%3D%2224%22%20y%3D%2213%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23d93a0f%22%2F%3E%3Crect%20x%3D%2235%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%20opacity%3D%22.72%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="assets/styles.css">
   <style>
@@ -149,13 +149,13 @@
         <div>
           <h1>Bloxd<span>Tools</span></h1>
           <p class="lede">A toolbox of <b>free, browser-based tools</b> for Bloxd.io creators —
-             convert schematics, extract replays, paint maps and look up blocks.
+             convert schematics, extract replays, paint maps, look up blocks and plan builds.
              <b>Every tool runs its own code in your browser</b> — no installs, no uploads.</p>
         </div>
       </div>
 
       <div class="stats">
-        <span class="stat"><b>4</b> tools</span>
+        <span class="stat"><b>6</b> tools</span>
         <span class="stat"><b>100%</b> client-side</span>
         <span class="stat"><b>0</b> uploads</span>
         <span class="stat"><b>no</b> build step</span>
@@ -214,6 +214,25 @@
            mapping tables the converter uses, instantly searchable.</p>
         <div class="meta"><span>2,090 blocks</span><span>MC ⇄ Bloxd</span></div>
         <span class="go">Open Block Explorer →</span>
+      </a>
+
+      <a class="card" href="tools/coords/">
+        <span class="tag tool">DISTANCE · BEARING · CHUNKS</span>
+        <h2>🧭 Coordinate Calculator</h2>
+        <p>Two points in, everything out: straight-line and walking distance, compass
+           bearing, height difference, and the chunk coordinates of both ends —
+           computed as you type.</p>
+        <div class="meta"><span>live results</span><span>32-block chunks</span></div>
+        <span class="go">Open Calculator →</span>
+      </a>
+
+      <a class="card" href="tools/stack/">
+        <span class="tag tool">BUILD PLANNING</span>
+        <h2>📦 Block Stack Calculator</h2>
+        <p>Solid box, hollow shell, walls or platform — enter the dimensions and get the
+           exact block count plus stacks of 64, inventories and chests you need to haul it.</p>
+        <div class="meta"><span>4 shapes</span><span>stacks · inventories</span></div>
+        <span class="go">Open Stack Calculator →</span>
       </a>
     </section>
 
