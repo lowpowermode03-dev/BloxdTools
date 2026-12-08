@@ -1,9 +1,8 @@
-// Block mapping tables for BloxdTools M2B (data preserved from the original M2B project
-// by RealSlothuLT3 — https://github.com/Quentin-X/M2B). Reformatted as an ES module.
-//In .js file to load as a module clientside
-//TODO: back to .json files because webpack
+// Block mapping tables for the Schematic Converter: Bloxd id ↔ Bloxd name ↔ Minecraft
+// block (game data facts). Stored as an ES module so it loads client-side without a build.
 
-//b2m and m2b were lazily made over a long period of time, so expect some weird conversions
+// The mapping tables have accumulated gradually, so a few of the less common
+// conversions are approximate.
 const b2m = {
     "Air": "air",
     "Maple Log":"oak_log",

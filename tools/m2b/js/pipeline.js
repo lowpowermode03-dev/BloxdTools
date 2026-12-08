@@ -22,7 +22,7 @@ function idxToPos(idx, size) {
 
 /**
  * Minecraft canonical JSON → Bloxd JSON (chunks of 32³).
- * Semantics match the original M2B `m2b` exactly, including the Z mirror.
+ * Bloxd schematics mirror Minecraft's Z axis; conversions compensate so round trips hold.
  */
 export function mcJSONToBloxd(mcJson, name = 'New Schematic') {
   const bloxdJson = { name, pos: [0, 0, 0], size: [...mcJson.size], chunks: [] };

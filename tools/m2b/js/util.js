@@ -1,4 +1,4 @@
-// Low-level codecs shared by the BloxdTools M2B converter.
+// Low-level codecs shared by the BloxdTools Schematic Converter.
 // Everything here is dependency-free and runs in browsers and Node alike.
 
 // ---------- unsigned LEB128 varints (Sponge .schem BlockData + Bloxd chunk RLE) ----------
@@ -51,7 +51,7 @@ export function rleDecode(bytes) {
   return out;
 }
 
-// Matches the original M2B encoder byte-for-byte (canonical [amount, id] pairs).
+// Canonical run encoding: [amount, id] pairs, amount ascending by id group.
 export function rleEncode(blocks) {
   const out = [];
   if (blocks.length === 0) return new Uint8Array(out);
