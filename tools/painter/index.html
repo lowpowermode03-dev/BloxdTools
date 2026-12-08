@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Map Painter · BloxdTools</title>
   <meta name="description" content="Paint Bloxd.io schematics layer by layer in your browser and export .bloxdschem — or import an existing schematic and edit it.">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%22%20stop-color%3D%22%234aa3ff%22/%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%233bd3c8%22/%3E%0A%20%20%20%20%3C/linearGradient%3E%0A%20%20%3C/defs%3E%0A%20%20%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%230d1320%22%20stroke%3D%22%23223046%22%20stroke-width%3D%222%22/%3E%0A%20%20%3Cpath%20d%3D%22M18%2044V20h6l10%2014V20h6v24h-6L24%2030v14z%22%20fill%3D%22url%28%23g%29%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2240%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.85%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2228%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.55%22/%3E%0A%3C/svg%3E%0A">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%231c1b18%22%2F%3E%3Crect%20x%3D%2224%22%20y%3D%2213%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23d93a0f%22%2F%3E%3Crect%20x%3D%2235%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%20opacity%3D%22.72%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="../../assets/styles.css">
   <style>
     .page { max-width: 1220px; margin: 0 auto; padding: 22px 20px 56px; }
@@ -24,15 +24,15 @@
       border-radius: 9px; padding: 7px 12px; transition: border-color .12s, background .12s;
     }
     .btn:hover { border-color: var(--brand); }
-    .btn.on { background: rgba(74,163,255,.16); border-color: var(--brand); color: #cfe8ff; }
-    .btn.primary { background: linear-gradient(180deg, rgba(74,163,255,.22), rgba(74,163,255,.1)); border-color: #2a4a70; }
+    .btn.on { background: rgba(217,58,15,.1); border-color: var(--brand); color: #a02d0a; }
+    .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
     .btn.ghost { background: transparent; }
     .layer-wrap { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); flex: 1; min-width: 220px; }
     .layer-wrap input[type="range"] { flex: 1; accent-color: var(--brand); }
     .layer-wrap b { font-family: var(--mono); color: var(--text); min-width: 64px; text-align: right; }
 
     .canvas-wrap { position: relative; overflow: auto; background:
-      repeating-conic-gradient(#0d1219 0% 25%, #10161f 0% 50%) 0 0/24px 24px;
+      repeating-conic-gradient(#e9e6dd 0% 25%, #f3f1ea 0% 50%) 0 0/24px 24px;
       border: 1px solid var(--border); border-radius: 12px; }
     canvas { display: block; image-rendering: pixelated; cursor: crosshair; touch-action: none; }
     .status { display: flex; gap: 14px; flex-wrap: wrap; font-family: var(--mono); font-size: 12px; color: var(--muted); padding-top: 10px; }
@@ -53,8 +53,8 @@
       overflow: hidden;
     }
     .pal button:hover { border-color: var(--brand); }
-    .pal button.on { border-color: var(--brand-2); background: rgba(59,211,200,.12); }
-    .pal .sw { display: block; width: 100%; height: 14px; border-radius: 5px; border: 1px solid rgba(255,255,255,.16); margin-bottom: 5px; }
+    .pal button.on { border-color: var(--brand); background: rgba(217,58,15,.08); }
+    .pal .sw { display: block; width: 100%; height: 14px; border-radius: 5px; border: 1px solid rgba(28,27,24,.18); margin-bottom: 5px; }
     .pal .nm { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 650; }
     .pal .id { display: block; font-family: var(--mono); color: var(--muted); font-size: 10px; }
     .row { display: flex; gap: 8px; }
@@ -72,7 +72,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="../../">
-      <img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%22%20stop-color%3D%22%234aa3ff%22/%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%233bd3c8%22/%3E%0A%20%20%20%20%3C/linearGradient%3E%0A%20%20%3C/defs%3E%0A%20%20%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%230d1320%22%20stroke%3D%22%23223046%22%20stroke-width%3D%222%22/%3E%0A%20%20%3Cpath%20d%3D%22M18%2044V20h6l10%2014V20h6v24h-6L24%2030v14z%22%20fill%3D%22url%28%23g%29%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2240%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.85%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2228%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.55%22/%3E%0A%3C/svg%3E%0A" alt="" width="26" height="26">
+      <img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%231c1b18%22%2F%3E%3Crect%20x%3D%2224%22%20y%3D%2213%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23d93a0f%22%2F%3E%3Crect%20x%3D%2235%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%20opacity%3D%22.72%22%2F%3E%3C%2Fsvg%3E" alt="" width="26" height="26">
       <span>BloxdTools</span>
       <span class="crumb">/ Map Painter</span>
     </a>
@@ -186,7 +186,7 @@
 
     // A few hand-picked colours so familiar blocks look right; rest derive from id
     const COLOR = {
-      0: '#141a24', 2: '#8a5a3b', 4: '#5da944', 5: '#e0d29a', 6: '#b5a89a', 7: '#8d8d8d',
+      0: '#eae7de', 2: '#8a5a3b', 4: '#5da944', 5: '#e0d29a', 6: '#b5a89a', 7: '#8d8d8d',
       8: '#3f6fd8', 9: '#3f6fd8', 11: '#e8e8e8', 12: '#cfc9a8', 13: '#9a8f7a',
       20: '#7ec8f2', 21: '#d94f4f', 22: '#d94f4f', 28: '#8f8f8f', 30: '#c9c2b4',
       41: '#f5d76e', 42: '#ffe680', 49: '#3b2f63', 57: '#4a4a55',
@@ -231,14 +231,14 @@
       }
       // grid lines (skip when cells are tiny)
       if (cell >= 5) {
-        ctx.strokeStyle = 'rgba(255,255,255,.05)';
+        ctx.strokeStyle = 'rgba(28,27,24,.07)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         for (let x = 0; x <= W; x++) { ctx.moveTo(x * cell + .5, 0); ctx.lineTo(x * cell + .5, D * cell); }
         for (let z = 0; z <= D; z++) { ctx.moveTo(0, z * cell + .5); ctx.lineTo(W * cell, z * cell + .5); }
         ctx.stroke();
         // chunk borders (every 32)
-        ctx.strokeStyle = 'rgba(74,163,255,.35)';
+        ctx.strokeStyle = 'rgba(217,58,15,.35)';
         ctx.beginPath();
         for (let x = 32; x < W; x += 32) { ctx.moveTo(x * cell + .5, 0); ctx.lineTo(x * cell + .5, D * cell); }
         for (let z = 32; z < D; z += 32) { ctx.moveTo(0, z * cell + .5); ctx.lineTo(W * cell, z * cell + .5); }

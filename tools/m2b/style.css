@@ -1,16 +1,16 @@
 /* Schematic Converter — BloxdTools */
 :root {
-  --bg: #0b0f14;
-  --panel: #121821;
-  --panel-2: #0f141b;
-  --border: #223046;
-  --text: #e6edf3;
-  --muted: #77839a;
-  --brand: #4aa3ff;
-  --brand-2: #3bd3c8;
-  --ok: #2ecc71;
-  --warn: #f1c40f;
-  --bad: #e74c3c;
+  --bg: #f7f5f0;
+  --panel: #ffffff;
+  --panel-2: #f1efe8;
+  --border: #e3dfd4;
+  --text: #1c1b18;
+  --muted: #6f6b62;
+  --brand: #d93a0f;
+  --brand-2: #b8500f;
+  --ok: #1e8e4e;
+  --warn: #b07d00;
+  --bad: #c62828;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 * { box-sizing: border-box; }
@@ -37,7 +37,7 @@ code {
   display: flex; align-items: center; justify-content: space-between;
   padding: 14px 22px;
   border-bottom: 1px solid var(--border);
-  background: linear-gradient(180deg, rgba(74,163,255,.08), transparent);
+  background: linear-gradient(180deg, rgba(217,58,15,.05), transparent);
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); }
 .brand:hover { text-decoration: none; }
@@ -65,7 +65,7 @@ code {
 }
 .drop:hover, .drop:focus-visible, .drop.over {
   border-color: var(--brand);
-  background: #101a28;
+  background: #fdf1ec;
 }
 .drop.over { transform: scale(1.008); }
 .drop-icon { font-size: 40px; }
@@ -83,8 +83,8 @@ code {
   color: var(--muted); border-radius: 999px; padding: 3px 10px;
 }
 .formats .fmt { font-weight: 700; }
-.formats .fmt.mc { color: #7dd87d; border-color: #2b4a2b; }
-.formats .fmt.bx { color: #7db8ff; border-color: #27405e; }
+.formats .fmt.mc { color: #1e8e4e; border-color: #bfe3cd; }
+.formats .fmt.bx { color: #3d5a8a; border-color: #ccd6e8; }
 
 /* report */
 .report {
@@ -115,7 +115,7 @@ code {
 .log {
   font-family: var(--mono);
   font-size: 12.5px;
-  background: #0a0e13;
+  background: #f4f2ec;
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 12px 14px;
@@ -130,9 +130,9 @@ code {
 .log .info { color: var(--muted); }
 .actions { margin-top: 14px; display: flex; gap: 10px; }
 button.primary {
-  background: linear-gradient(180deg, rgba(74,163,255,.28), rgba(74,163,255,.14));
-  border: 1px solid #2a5f8f;
-  color: var(--text);
+  background: var(--brand);
+  border: 1px solid var(--brand);
+  color: #fff;
   font-weight: 700;
   font-size: 15px;
   padding: 11px 22px;

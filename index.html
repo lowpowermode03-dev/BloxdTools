@@ -5,36 +5,36 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BloxdTools — free tools for Bloxd.io creators</title>
   <meta name="description" content="BloxdTools is a toolbox of browser-based Bloxd.io tools: Schematic Converter, Bloxd Replay Extractor, Map Painter and Block Explorer — all free, all client-side.">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%22%20stop-color%3D%22%234aa3ff%22/%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%233bd3c8%22/%3E%0A%20%20%20%20%3C/linearGradient%3E%0A%20%20%3C/defs%3E%0A%20%20%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%230d1320%22%20stroke%3D%22%23223046%22%20stroke-width%3D%222%22/%3E%0A%20%20%3Cpath%20d%3D%22M18%2044V20h6l10%2014V20h6v24h-6L24%2030v14z%22%20fill%3D%22url%28%23g%29%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2240%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.85%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2228%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.55%22/%3E%0A%3C/svg%3E%0A">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%231c1b18%22%2F%3E%3Crect%20x%3D%2224%22%20y%3D%2213%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23d93a0f%22%2F%3E%3Crect%20x%3D%2235%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%20opacity%3D%22.72%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="assets/styles.css">
   <style>
-    /* ---------- hero: left-aligned statement + stats ---------- */
+    /* ---------- hero: left-aligned statement + stats (paper theme) ---------- */
     .hero {
       padding: 64px 20px 34px;
       background:
-        radial-gradient(55% 90% at 12% 0%, rgba(74,163,255,.16), transparent 68%),
-        radial-gradient(40% 70% at 92% 8%, rgba(59,211,200,.09), transparent 70%);
+        radial-gradient(60% 95% at 10% 0%, rgba(217, 58, 15, .07), transparent 68%),
+        radial-gradient(45% 75% at 95% 6%, rgba(28, 27, 24, .05), transparent 72%);
       border-bottom: 1px solid var(--border);
     }
     .hero-inner { max-width: 1040px; margin: 0 auto; }
     .kicker {
       display: inline-flex; align-items: center; gap: 8px;
       font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase;
-      color: var(--brand-2); background: rgba(59,211,200,.08);
-      border: 1px solid rgba(59,211,200,.35); border-radius: 999px; padding: 6px 14px;
+      color: var(--brand); background: rgba(217, 58, 15, .06);
+      border: 1px solid rgba(217, 58, 15, .3); border-radius: 999px; padding: 6px 14px;
       margin-bottom: 20px;
     }
-    .kicker::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--brand-2); box-shadow: 0 0 10px var(--brand-2); }
+    .kicker::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--brand); }
     .hero-row { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; }
-    .hero-logo { width: 92px; height: 92px; flex: none; filter: drop-shadow(0 12px 28px rgba(74,163,255,.4)); }
+    .hero-logo { width: 92px; height: 92px; flex: none; filter: drop-shadow(0 14px 26px rgba(28, 27, 24, .18)); }
     .hero h1 {
       font-size: clamp(38px, 6.5vw, 62px); line-height: 1.04;
-      margin: 0 0 14px; letter-spacing: -.03em; font-weight: 800;
-      background: linear-gradient(95deg, #eef4fb 15%, #6cb6ff 55%, #3bd3c8 90%);
-      -webkit-background-clip: text; background-clip: text; color: transparent;
+      margin: 0 0 14px; letter-spacing: -.035em; font-weight: 850;
+      color: var(--text);
     }
+    .hero h1 span { color: var(--brand); }
     .hero p.lede { color: var(--muted); max-width: 640px; margin: 0; font-size: 17.5px; line-height: 1.6; }
-    .hero p.lede b { color: var(--text); font-weight: 650; }
+    .hero p.lede b { color: var(--text); font-weight: 700; }
     .stats { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 26px; }
     .stat {
       font-family: var(--mono); font-size: 12.5px; color: var(--muted);
@@ -49,12 +49,13 @@
     }
     .cta:hover { text-decoration: none; transform: translateY(-2px); }
     .cta.primary {
-      color: #06121f;
-      background: linear-gradient(135deg, #6cb6ff, #3bd3c8);
-      box-shadow: 0 10px 26px rgba(74,163,255,.32);
+      color: #fff;
+      background: var(--brand);
+      box-shadow: 0 10px 24px rgba(217, 58, 15, .28);
     }
+    .cta.primary:hover { background: #c2330c; }
     .cta.ghost { color: var(--text); background: var(--panel); border: 1px solid var(--border); }
-    .cta.ghost:hover { border-color: var(--brand); }
+    .cta.ghost:hover { border-color: var(--brand); color: var(--brand); }
 
     /* ---------- tools grid ---------- */
     .wrap { max-width: 1080px; margin: 0 auto; padding: 12px 20px 60px; }
@@ -74,27 +75,28 @@
 
     .card {
       display: flex; flex-direction: column;
-      background: var(--panel); border: 1px solid var(--border); border-radius: 18px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
       padding: 22px; position: relative; overflow: hidden;
       transition: transform .15s, border-color .15s, box-shadow .15s;
       color: var(--text); text-decoration: none;
     }
     .card::before {
       content: ""; position: absolute; inset: 0 0 auto 0; height: 3px;
-      background: linear-gradient(90deg, var(--brand), var(--brand-2));
+      background: var(--brand);
       opacity: 0; transition: opacity .15s;
     }
-    .card:hover { text-decoration: none; color: var(--text); transform: translateY(-4px); border-color: #2f4463; box-shadow: 0 16px 38px rgba(0,0,0,.38); }
+    .card:hover { text-decoration: none; color: var(--text); transform: translateY(-4px); border-color: #cfc9bb; box-shadow: 0 16px 34px rgba(28, 27, 24, .12); }
     .card:hover::before { opacity: 1; }
     .card .tag {
       align-self: flex-start; font-size: 10.5px; font-weight: 800; letter-spacing: .09em;
       border-radius: 999px; padding: 4px 11px; margin-bottom: 13px;
+      border: 1px solid transparent;
     }
-    .tag.new { background: #0e2b1c; color: #43e08a; border: 1px solid #1d5c3c; }
-    .tag.remade { background: #0e1f33; color: #6cb6ff; border: 1px solid #24486e; }
-    .tag.hot { background: #331521; color: #ff7b9c; border: 1px solid #6e2a3f; }
-    .tag.tool { background: #1c1533; color: #a78bfa; border: 1px solid #3d2f66; }
-    .tag.ext { background: #15241f; color: #7fdcb0; border: 1px solid #2a5546; }
+    .tag.new { background: #e7f4ec; color: #1e8e4e; border-color: #bfe3cd; }
+    .tag.remade { background: #fdeee7; color: #d93a0f; border-color: #f6cdbd; }
+    .tag.hot { background: #fdeef0; color: #c62855; border-color: #f6c8d0; }
+    .tag.tool { background: var(--panel-2); color: var(--text); border-color: var(--border); }
+    .tag.ext { background: #eef1f7; color: #3d5a8a; border-color: #ccd6e8; }
     .card h2 { margin: 0 0 8px; font-size: 21px; letter-spacing: -.01em; }
     .card p { color: var(--muted); margin: 0 0 14px; flex: 1; font-size: 14.5px; line-height: 1.55; }
     .card .meta { display: flex; gap: 7px; flex-wrap: wrap; }
@@ -106,9 +108,9 @@
     .card .go { margin-top: 15px; font-weight: 750; font-size: 14.5px; color: var(--brand); letter-spacing: .01em; }
     .card.primary {
       background:
-        radial-gradient(85% 65% at 100% 0%, rgba(74,163,255,.17), transparent 62%),
+        radial-gradient(85% 65% at 100% 0%, rgba(217, 58, 15, .06), transparent 62%),
         var(--panel);
-      border-color: #2a4a70;
+      border-color: #ecc9bb;
     }
     .card .subcards { display: grid; gap: 9px; margin-top: 2px; }
     .card .subcard {
@@ -127,7 +129,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="./">
-      <img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%22%20stop-color%3D%22%234aa3ff%22/%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%233bd3c8%22/%3E%0A%20%20%20%20%3C/linearGradient%3E%0A%20%20%3C/defs%3E%0A%20%20%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%230d1320%22%20stroke%3D%22%23223046%22%20stroke-width%3D%222%22/%3E%0A%20%20%3Cpath%20d%3D%22M18%2044V20h6l10%2014V20h6v24h-6L24%2030v14z%22%20fill%3D%22url%28%23g%29%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2240%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.85%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2228%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.55%22/%3E%0A%3C/svg%3E%0A" alt="" width="26" height="26">
+      <img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%231c1b18%22%2F%3E%3Crect%20x%3D%2224%22%20y%3D%2213%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23d93a0f%22%2F%3E%3Crect%20x%3D%2235%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%20opacity%3D%22.72%22%2F%3E%3C%2Fsvg%3E" alt="" width="26" height="26">
       <span>BloxdTools</span>
     </a>
     <nav>
@@ -143,9 +145,9 @@
     <div class="hero-inner">
       <span class="kicker">Bloxd.io toolbox</span>
       <div class="hero-row">
-        <img class="hero-logo" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%22%20stop-color%3D%22%234aa3ff%22/%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%233bd3c8%22/%3E%0A%20%20%20%20%3C/linearGradient%3E%0A%20%20%3C/defs%3E%0A%20%20%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%230d1320%22%20stroke%3D%22%23223046%22%20stroke-width%3D%222%22/%3E%0A%20%20%3Cpath%20d%3D%22M18%2044V20h6l10%2014V20h6v24h-6L24%2030v14z%22%20fill%3D%22url%28%23g%29%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2240%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.85%22/%3E%0A%20%20%3Crect%20x%3D%2242%22%20y%3D%2228%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22url%28%23g%29%22%20opacity%3D%22.55%22/%3E%0A%3C/svg%3E%0A" alt="BloxdTools logo">
+        <img class="hero-logo" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%231c1b18%22%2F%3E%3Crect%20x%3D%2224%22%20y%3D%2213%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23d93a0f%22%2F%3E%3Crect%20x%3D%2235%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%20opacity%3D%22.72%22%2F%3E%3C%2Fsvg%3E" alt="BloxdTools logo">
         <div>
-          <h1>BloxdTools</h1>
+          <h1>Bloxd<span>Tools</span></h1>
           <p class="lede">A toolbox of <b>free, browser-based tools</b> for Bloxd.io creators —
              convert schematics, extract replays, paint maps and look up blocks.
              <b>Every tool runs its own code in your browser</b> — no installs, no uploads.</p>
