@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Image → Schematic · BloxdTools</title>
+  <meta name="description" content="Turn any PNG or JPG into a Bloxd.io schematic — palette quantization with optional Floyd–Steinberg dithering, exported as .bloxdschem straight from your browser.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%20height%3D%2264%22%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%231c1b18%2F%3E%3Crect%20x%3D%2224%22%20y%3D%2213%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23d93a0f%22%2F%3E%3Crect%20x%3D%2235%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%20opacity%3D%22.72%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <style>
+    .page { max-width: 1080px; margin: 0 auto; padding: 30px 20px 60px; }
+    .page h1 { font-size: clamp(26px, 4vw, 36px); margin: 0 0 8px; letter-spacing: -.02em; }
+    .page .lede { color: var(--muted); margin: 0 0 22px; max-width: 700px; }
+    .drop {
+      border: 2px dashed var(--border); border-radius: 16px; background: var(--panel);
+      padding: 40px 20px; text-align: center; cursor: pointer;
+      transition: border-color .15s, background .15s;
+    }
+    .drop:hover, .drop.over { border-color: var(--brand); background: #fdf1ec; }
+    .drop-icon { font-size: 38px; }
+    .drop-title { font-size: 18px; font-weight: 750; margin: 8px 0 4px; }
+    .drop-sub { color: var(--muted); font-size: 14px; margin: 0; }
+    .drop input { display: none; }
+    .work { display: none; }
+    .work.on { display: block; }
+    .previews { display: grid; gap: 14px; grid-template-columns: 1fr; margin-top: 18px; }
+    @media (min-width: 760px) { .previews { grid-template-columns: 1fr 1fr; } }
+    .pv { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
+    .pv h3 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 800; }
+    .pv .box {
+      background: repeating-conic-gradient(#e9e6dd 0% 25%, #f3f1ea 0% 50%) 0 0/24px 24px;
+      border: 1px solid var(--border); border-radius: 10px; overflow: auto;
+      display: flex; align-items: center; justify-content: center; min-height: 180px; max-height: 420px;
+    }
+    .pv canvas { image-rendering: pixelated; max-width: 100%; height: auto; display: block; }
+    .controls {
+      display: flex; gap: 18px; flex-wrap: wrap; align-items: center;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+      padding: 16px 18px; margin-top: 16px;
+    }
+    .ctl { display: flex; flex-direction: column; gap: 6px; }
+    .ctl label { font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+    .ctl input[type="range"] { width: 180px; accent-color: var(--brand); }
+    .ctl .val { font-family: var(--mono); font-size: 13px; color: var(--text); }
+    .ctl.check { flex-direction: row; align-items: center; gap: 8px; }
+    .ctl.check label { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 600; color: var(--text); }
+    .ctl.check input { accent-color: var(--brand); width: 17px; height: 17px; }
+    .actions { display: flex; gap: 10px; margin-left: auto; flex-wrap: wrap; }
+    .btn {
+      font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer;
+      padding: 11px 20px; border-radius: 11px; border: 1px solid var(--border);
+      background: var(--panel-2); color: var(--text);
+    }
+    .btn:hover { border-color: var(--brand); }
+    .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+    .btn.primary:hover:not(:disabled) { background: #c2330c; }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .status { font-family: var(--mono); font-size: 12.5px; color: var(--muted); margin-top: 12px; min-height: 18px; }
+    .status.err { color: var(--bad); }
+    .note { margin-top: 16px; color: var(--muted); font-size: 13px; }
+    .note code { white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%20height%3D%2264%22%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2256%22%20height%3D%2256%22%20rx%3D%2214%22%20fill%3D%22%231c1b18%2F%3E%3Crect%20x%3D%2224%22%20y%3D%2213%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23d93a0f%22%2F%3E%3Crect%20x%3D%2235%22%20y%3D%2234%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%223%22%20fill%3D%22%23ff5a1f%22%20opacity%3D%22.72%22%2F%3E%3C%2Fsvg%3E" alt="" width="26" height="26">
+      <span>BloxdTools</span>
+      <span class="crumb">/ Image → Schematic</span>
+    </a>
+    <nav>
+      <a href="../m2b/">Converter</a>
+      <a href="../painter/">Painter</a>
+      <a href="../replay/">Replay</a>
+      <a href="../blocks/">Blocks</a>
+    </nav>
+  </header>
+
+  <main class="page">
+    <h1>Image → Schematic</h1>
+    <p class="lede">Drop a PNG or JPG and turn it into a flat <code>.bloxdschem</code> map-art
+       build — quantized to Bloxd's block palette, with optional dithering. Everything stays
+       in your browser.</p>
+
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif">
+      <div class="drop-icon">🖼️</div>
+      <div class="drop-title" id="droptitle">Drop an image here or click to browse</div>
+      <p class="drop-sub">PNG · JPG · WEBP · GIF — resized to the block width you pick</p>
+    </label>
+
+    <div class="work" id="work">
+      <div class="controls">
+        <div class="ctl">
+          <label for="width">Block width</label>
+          <input type="range" id="width" min="16" max="448" step="16" value="128">
+          <span class="val" id="widthval">128 blocks</span>
+        </div>
+        <div class="ctl check">
+          <input type="checkbox" id="dither">
+          <label for="dither">Floyd–Steinberg dithering</label>
+        </div>
+        <div class="ctl check">
+          <input type="checkbox" id="fillair" checked>
+          <label for="fillair">Transparent → air</label>
+        </div>
+        <div class="actions">
+          <button class="btn" id="reset" type="button">Choose another</button>
+          <button class="btn primary" id="export" type="button">Download .bloxdschem</button>
+        </div>
+      </div>
+
+      <div class="status" id="status"></div>
+
+      <div class="previews">
+        <div class="pv">
+          <h3>Original</h3>
+          <div class="box"><canvas id="orig"></canvas></div>
+        </div>
+        <div class="pv">
+          <h3>As blocks</h3>
+          <div class="box"><canvas id="result"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <p class="note">Load the file in Bloxd.io with <code>//schematic load</code> (drag the
+       <code>.bloxdschem</code> onto the game window). Images wider than 200 chunks are
+       exported as a ZIP of parts, like the converter does.</p>
+  </main>
+
+  <script type="module">
+    import { PALETTE } from './palette.js';
+    import { quantize, flatChunks, splitFlatParts } from './convert.js';
+    import { writeBloxdschem } from '../lib/schem.js';
+    import { makeZip } from '../m2b/js/util.js';
+
+    const $ = id => document.getElementById(id);
+    let img = null;
+    let lastResult = null;
+
+    const status = (msg, isErr = false) => {
+      const el = $('status');
+      el.textContent = msg;
+      el.classList.toggle('err', isErr);
+    };
+
+    function loadFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        status('That does not look like an image file.', true);
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      const image = new Image();
+      image.onload = () => {
+        img = image;
+        $('work').classList.add('on');
+        $('droptitle').textContent = file.name;
+        render();
+        URL.revokeObjectURL(url);
+      };
+      image.onerror = () => status('Could not decode that image.', true);
+      image.src = url;
+    }
+
+    function targetSize() {
+      const wantW = Number($('width').value);
+      const scale = Math.min(1, wantW / img.width);
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      return { w, h };
+    }
+
+    function render() {
+      if (!img) return;
+      const { w, h } = targetSize();
+      $('widthval').textContent = `${w} blocks`;
+
+      // original preview
+      const orig = $('orig');
+      orig.width = img.width;
+      orig.height = img.height;
+      orig.getContext('2d').drawImage(img, 0, 0);
+
+      // scaled source pixels
+      const src = document.createElement('canvas');
+      src.width = w;
+      src.height = h;
+      const sctx = src.getContext('2d', { willReadFrequently: true });
+      sctx.imageSmoothingEnabled = true;
+      sctx.imageSmoothingQuality = 'high';
+      sctx.clearRect(0, 0, w, h);
+      sctx.drawImage(img, 0, 0, w, h);
+      const rgba = sctx.getImageData(0, 0, w, h).data;
+
+      const { indices, ids } = quantize(rgba, w, h, {
+        dither: $('dither').checked,
+        fillAir: $('fillair').checked,
+      });
+
+      // paint result from palette colors
+      const res = $('result');
+      res.width = w;
+      res.height = h;
+      const rctx = res.getContext('2d');
+      const out = rctx.createImageData(w, h);
+      const used = new Set();
+      for (let i = 0; i < w * h; i++) {
+        const pi = indices[i];
+        const [r, g, b] = pi < 0 ? [0, 0, 0] : PALETTE[pi].rgb;
+        out.data[i * 4] = r;
+        out.data[i * 4 + 1] = g;
+        out.data[i * 4 + 2] = b;
+        out.data[i * 4 + 3] = pi < 0 ? 0 : 255;
+        if (pi >= 0) used.add(ids[i]);
+      }
+      rctx.putImageData(out, 0, 0);
+
+      const cx = Math.ceil(w / 32);
+      const cz = Math.ceil(h / 32);
+      lastResult = { w, h, ids, used: used.size };
+      status(`${w}×${h} blocks · ${cx * cz} chunks · ${used.size} distinct block types`);
+    }
+
+    function download(bytes, name) {
+      const blob = new Blob([bytes], { type: 'application/octet-stream' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+
+    async function exportSchem() {
+      if (!lastResult) return;
+      const { w, h, ids } = lastResult;
+      const btn = $('export');
+      btn.disabled = true;
+      btn.textContent = 'Building…';
+      try {
+        const chunks = flatChunks(ids, w, h);
+        const parts = splitFlatParts(chunks, w, h);
+        const base = ($('droptitle').textContent || 'image').replace(/\.[a-z0-9]+$/i, '').replace(/[^\w-]+/g, '_');
+        if (parts.length === 1) {
+          const bytes = writeBloxdschem({
+            name: base,
+            size: parts[0].size,
+            chunks: parts[0].chunks,
+          });
+          download(bytes, `${base}.bloxdschem`);
+          status(`Saved ${base}.bloxdschem (${bytes.length.toLocaleString()} bytes)`);
+        } else {
+          const files = parts.map(p => ({
+            name: `${base}${p.suffix}.bloxdschem`,
+            data: writeBloxdschem({ name: base, size: p.size, chunks: p.chunks }),
+          }));
+          const zip = makeZip(files);
+          download(zip, `${base}.zip`);
+          status(`Saved ${base}.zip with ${files.length} parts`);
+        }
+      } catch (e) {
+        status(`Export failed: ${e.message}`, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Download .bloxdschem';
+      }
+    }
+
+    $('drop').addEventListener('click', () => $('file').click());
+    $('file').addEventListener('change', e => loadFile(e.target.files[0]));
+    $('drop').addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
+    $('drop').addEventListener('dragleave', () => $('drop').classList.remove('over'));
+    $('drop').addEventListener('drop', e => {
+      e.preventDefault();
+      $('drop').classList.remove('over');
+      loadFile(e.dataTransfer.files[0]);
+    });
+    $('width').addEventListener('input', render);
+    $('dither').addEventListener('change', render);
+    $('fillair').addEventListener('change', render);
+    $('reset').addEventListener('click', () => {
+      img = null;
+      lastResult = null;
+      $('work').classList.remove('on');
+      $('droptitle').textContent = 'Drop an image here or click to browse';
+      $('file').value = '';
+      status('');
+    });
+    $('export').addEventListener('click', exportSchem);
+  </script>
+</body>
+</html>

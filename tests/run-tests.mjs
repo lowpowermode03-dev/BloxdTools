@@ -244,5 +244,84 @@ console.log('\n[11] block stack calculator math');
   check('parseDim rejects', parseDim('0') === null && parseDim('abc') === null && parseDim('1025') === null);
 }
 
+// ---------------------------------------------------------------- image → schematic
+console.log('\n[12] image → schematic pipeline');
+{
+  const { PALETTE } = await import('../tools/img2schem/palette.js');
+  const { nearestIndex, quantize, flatChunks, splitFlatParts } = await import('../tools/img2schem/convert.js');
+  const { writeBloxdschem } = await import('../tools/lib/schem.js');
+  const { parseBloxdschem } = await import('../tools/m2b/js/bloxd.js');
+  const { idToNameJson } = await import('../tools/m2b/js/blockdata.js');
+
+  check('palette size', PALETTE.length >= 60);
+  const ids = PALETTE.map(p => p.id);
+  check('palette ids unique', new Set(ids).size === ids.length);
+  check('palette ids known', ids.every(id => idToNameJson[String(id)] !== undefined));
+  check('palette rgb in range', PALETTE.every(p =>
+    p.rgb.length === 3 && p.rgb.every(v => Number.isInteger(v) && v >= 0 && v <= 255)));
+  const wools = PALETTE.filter(p => / Wool$/.test(p.name));
+  check('all 16 wools present', wools.length === 16);
+
+  // nearest: exact palette color maps to itself
+  const whiteIdx = PALETTE.findIndex(p => p.name === 'White Wool');
+  check('nearest exact', nearestIndex(...PALETTE[whiteIdx].rgb) === whiteIdx);
+
+  // 2×1 fixture: pure white + red-ish pixel
+  const px = new Uint8ClampedArray([
+    255, 255, 255, 255,
+    200, 40, 40, 255,
+  ]);
+  const q1 = quantize(px, 2, 1, {});
+  check('quantize ids in palette', [q1.ids[0], q1.ids[1]].every(id => ids.includes(id)));
+  check('white pixel → near-white block',
+    ['Snow', 'White Wool', 'White Concrete'].includes(PALETTE[q1.indices[0]].name));
+
+  // transparent pixel → air when fillAir, else quantized
+  const px2 = new Uint8ClampedArray([10, 20, 30, 0, 255, 255, 255, 255]);
+  const q2 = quantize(px2, 2, 1, { fillAir: true });
+  check('transparent → air', q2.ids[0] === 0 && q2.indices[0] === -1);
+  const q3 = quantize(px2, 2, 1, { fillAir: false });
+  check('transparent quantized when fillAir off', q3.ids[0] !== 0);
+
+  // dither path produces valid ids
+  const wide = new Uint8ClampedArray(4 * 4 * 4).fill(255);
+  const q4 = quantize(wide, 4, 4, { dither: true });
+  check('dither output valid', q4.ids.length === 16 && [...q4.ids].every(id => ids.includes(id) || id === 0));
+
+  // flat chunk layout: pixel (33,0) lands in chunk x=1 at local x=1, z=0
+  const ids40 = new Uint16Array(40);
+  ids40[33] = 65; // Red Wool at gx=33 → chunk 1, local x=1
+  const chunks = flatChunks(ids40, 40, 1);
+  check('flat chunk count', chunks.length === 2);
+  check('flat cell mapping', chunks[1].blocks[1 * 1024] === 65);
+  check('flat empty cells are air', chunks[0].blocks[0] === 0 && chunks[1].blocks[0] === 0);
+
+  // part splitting: 700×700 = 22×22 = 484 chunks → multiple parts ≤ 200
+  const big = new Uint16Array(700 * 700);
+  const bigChunks = flatChunks(big, 700, 700);
+  const parts = splitFlatParts(bigChunks, 700, 700);
+  check('split makes multiple parts', parts.length > 1);
+  check('parts within chunk limit', parts.every(p => p.chunks.length <= 200));
+  check('part sizes cover width', parts.reduce((n, p) => n + p.size[0], 0) === 700);
+  check('part chunk x rebased', parts.every(p => p.chunks.every(c => c.pos[0] >= 0)));
+
+  // full round trip through our own writer + the converter's reader
+  const art = new Uint16Array(64 * 2);
+  art[0] = 65; art[63] = 51; art[64 * 1 + 32] = 86;
+  const artChunks = flatChunks(art, 64, 2);
+  const bytes = writeBloxdschem({ name: 'fixture', size: [64, 1, 2], chunks: artChunks });
+  check('writer header', bytes[0] === 5 && bytes[1] === 0 && bytes[2] === 0 && bytes[3] === 0);
+  const back = parseBloxdschem(bytes);
+  check('round-trip size', deepEq(back.size, [64, 1, 2]));
+  check('round-trip name', back.name === 'fixture');
+  const backFlat = back.chunks.flatMap(c => [...c.blocks]);
+  const expect = [];
+  for (let cz = 0; cz < 1; cz++) for (let cx = 0; cx < 2; cx++) {
+    const chunk = artChunks.find(c => c.pos[0] === cx && c.pos[2] === cz);
+    expect.push(...chunk.blocks);
+  }
+  check('round-trip blocks', deepEq(backFlat, expect));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
