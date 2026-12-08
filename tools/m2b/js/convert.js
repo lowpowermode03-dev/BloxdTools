@@ -1,6 +1,5 @@
-// Block conversion between Minecraft and Bloxd.io — modernised port of the
-// original M2B `block-conversion.js` (RealSlothuLT3), preserving its mapping
-// semantics while fixing shared-state and unknown-id pitfalls.
+// Block conversion between Minecraft and Bloxd.io: pure functions over the
+// mapping tables, with explicit unknown-id fallbacks and no shared state.
 
 import {
   b2mJson, m2bJson, stairReplacements, idToNameJson, nameToIdJson, mcNumToStrJson,

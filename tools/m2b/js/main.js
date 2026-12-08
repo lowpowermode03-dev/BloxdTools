@@ -1,4 +1,4 @@
-// M2B Converter UI — drag & drop, direction detection, report, downloads.
+// Schematic Converter UI — drag & drop, direction detection, report, downloads.
 
 import { mcFileToBloxd, bloxdFileToMc } from './pipeline.js';
 import { downloadBlob, makeZip } from './util.js';

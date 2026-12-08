@@ -54,7 +54,7 @@ class ByteReader {
  * @returns {{ name: string, pos: number[], size: number[], chunks: Array, blockdatas: Array, globalPos: number[], headers: Uint8Array }}
  */
 export function parseBloxdschem(bytes) {
-  // Try with the 4-byte headers prefix first (game/M2B output), then without
+  // Try with the 4-byte headers prefix first (game output), then without
   // (older writers whose schema had no headers field).
   for (const withHeaders of [true, false]) {
     try {
