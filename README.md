@@ -78,15 +78,21 @@ active editing layer are hidden. The palette is shared with the image converter.
 
 ### Shader Studio — `tools/shaders/`
 
-Build a Bloxd shader pack without writing WGSL. Colour pickers and sliders drive a
-recipe — brightness and saturation, per-material tints for leaves, soil, sand and
-stone, extra glow and pulsing, sun shadows and light shafts, fog colour, water tint
-and waves, plant sway — and the studio writes the API v5 hooks for you.
+Build a Bloxd shader pack without writing WGSL, against a live textured world.
+Colour pickers and sliders drive a recipe — brightness and saturation, per-material
+tints for leaves, soil, sand and stone, extra glow and pulsing, sun shadows and
+light shafts, fog colour, water tint and waves, plant sway — and the studio writes
+the API v5 hooks for you.
 
+- **World preview** drawn with the real default-pack PNGs: grass, soil, sand,
+  stone, logs, leaves, water, magma and flowers. Drag to orbit, scroll to zoom,
+  double-click to reset, and switch Dawn / Midday / Sunset / Night to see the pack
+  under different light. Shadows, fog, waves, sway and glow use the same maths the
+  generator writes; *Compare* splits vanilla against your pack.
 - **Presets** (Golden hour, Neon world, Crystal water, Dreamy, Desert heat) plus
   *Surprise me*, and recipe JSON export/import for sharing a look.
-- **Live preview** of a small island rendered with the same maths, with a
-  *Compare* split against vanilla.
+- **Inspector** with one tab per group, so a control is never more than a click
+  away. Every knob maps to a line of the generated shader.
 - **Generated WGSL** per file, copyable or downloadable, always starting from
   `bloxdDefaultSurface`/`bloxdDefaultLight`, never building engine structs by hand,
   and keeping vertex hooks inside `#ifndef BLOXD_STRICT`.
@@ -95,6 +101,7 @@ and waves, plant sway — and the studio writes the API v5 hooks for you.
 
 The generator (`generator.js`) is pure and covered by the Node suite: it only emits
 the hooks a recipe changes and checks that every constant it references exists.
+`preview.js` never compiles WGSL; it is an approximation for feedback.
 
 ### Calculators — `tools/coords/` and `tools/stack/`
 
@@ -190,11 +197,13 @@ or image-generator output. The homepage uses `assets/landing.css`, the replay
 workspace has its own layout in `tools/replay/replay.css`, and Shader Studio's
 layout lives in `tools/shaders/studio.css`.
 
-The browser suite currently runs 80 fixture-only checks, including replay summary
+The browser suite currently runs 84 fixture-only checks, including replay summary
 data, chunk footprint rendering, player search/details, accessible tab navigation,
 terrain/JSON exports, failed-load cleanup, homepage tool filtering, and Shader
-Studio presets, recipe import and pack download.
+Studio presets, texture loading, time-of-day lighting, orbiting, recipe import and
+pack download.
 
 ### Block textures
 
-Block explorer and painter swatches, painter tiles, voxel faces and image-art previews use locally served Bloxd default-pack PNGs. The mapping covers 159 block IDs, including the complete image/voxel conversion palette. Unknown blocks retain neutral swatches. Image-art texture preview is display-only and can be disabled; color matching and exported block IDs are unchanged. Asset bundle hashes are recorded in `assets/textures/source.json`; no game executable code is bundled.
+Block explorer and painter swatches, painter tiles, voxel faces, image-art previews
+and the Shader Studio world use locally served Bloxd default-pack PNGs. The mapping covers 159 block IDs, including the complete image/voxel conversion palette. Unknown blocks retain neutral swatches. Image-art texture preview is display-only and can be disabled; color matching and exported block IDs are unchanged. Asset bundle hashes are recorded in `assets/textures/source.json`; no game executable code is bundled.

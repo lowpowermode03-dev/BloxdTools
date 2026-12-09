@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Shader Studio · BloxdTools</title>
-  <meta name="description" content="Build a Bloxd.io shader pack without writing code. Choose colours, glow, shadows, fog, water and plant motion, preview it live, then download a ready-to-load shader pack zip for apiVersion 5.">
+  <meta name="description" content="Make a Bloxd.io shader pack without writing code. A textured Bloxd world preview, colour and light controls, presets, and a ready-to-load apiVersion 5 pack zip.">
   <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../../assets/styles.css">
   <link rel="stylesheet" href="../../assets/polish.css">
@@ -20,50 +20,70 @@
   <main class="studio-shell">
     <div class="studio-intro">
       <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#painter"/></svg><span>CREATE / SHADER PACK</span></div>
-      <h1>Shader Studio</h1>
-      <p class="lede">Turn sliders and colour pickers into a real Bloxd shader pack — no WGSL, no code editor. Adjust the look, watch the preview, then download a <code>.zip</code> ready for <b>Settings → Shader Pack</b>.</p>
+      <div class="studio-heading">
+        <div>
+          <h1>Shader Studio</h1>
+          <p class="lede">Tune a whole Bloxd world with real block textures — no WGSL, no code editor. When it looks right, download a <code>.zip</code> and load it from <b>Settings → Shader Pack</b>.</p>
+        </div>
+        <div class="studio-actions">
+          <button type="button" class="btn" id="downloadZip">Download pack .zip <span>↗</span></button>
+          <p class="micro" id="packInfo">—</p>
+        </div>
+      </div>
     </div>
 
-    <div class="studio-top">
-      <section class="card preview-card" aria-labelledby="previewTitle">
-        <div class="card-head">
-          <div>
-            <span class="eyebrow">LIVE PREVIEW</span>
-            <h2 id="previewTitle">Your island</h2>
+    <div class="workbench">
+      <section class="world-card" aria-labelledby="worldTitle">
+        <div class="world-bar">
+          <div class="world-pack">
+            <span class="dot" aria-hidden="true"></span>
+            <div>
+              <small>YOUR PACK</small>
+              <strong id="worldPackName">My Bloxd shader</strong>
+            </div>
           </div>
-          <label class="compare-toggle">
-            <input type="checkbox" id="compare">
-            <span>Compare</span>
-          </label>
+          <div class="world-tools">
+            <div class="time-chips" id="timeChips" role="group" aria-label="Preview light"></div>
+            <label class="compare-toggle"><input type="checkbox" id="compare"><span>Compare</span></label>
+            <button type="button" class="chip-btn" id="resetView">Reset view</button>
+          </div>
         </div>
+        <h2 class="sr-only" id="worldTitle">World preview</h2>
         <div class="preview-stage">
-          <canvas id="previewCanvas" width="720" height="420" aria-label="Approximate preview of the shader on a small island"></canvas>
-          <p class="preview-note">Approximation, rendered on your device. Bloxd applies the pack in WebGPU.</p>
+          <canvas id="previewCanvas" aria-label="Textured Bloxd world preview with this shader pack applied"></canvas>
+          <p class="loading-note" id="loadingNote">Loading Bloxd textures…</p>
+          <p class="world-hint">Drag to orbit · Scroll to zoom · Double-click to reset</p>
+          <p class="preview-note">Preview only · Bloxd applies the pack in WebGPU</p>
         </div>
+        <div class="preset-strip" id="presetList" role="group" aria-label="Shader presets"></div>
         <div class="preview-foot">
           <div id="hookList" class="hook-list" aria-live="polite"></div>
-          <div id="packInfo" class="pack-info">—</div>
+          <div id="hookNote" class="pack-info">vanilla — every hook left to Bloxd</div>
         </div>
       </section>
 
-      <aside class="studio-side">
-        <section class="card" aria-labelledby="presetTitle">
+      <aside class="side-col">
+        <section class="inspector" aria-labelledby="inspectorTitle">
           <div class="card-head">
             <div>
-              <span class="eyebrow">START FROM</span>
-              <h2 id="presetTitle">Presets</h2>
+              <span class="eyebrow">INSPECTOR</span>
+              <h2 id="inspectorTitle">Look and feel</h2>
             </div>
             <button type="button" class="btn ghost small" id="shuffle">Surprise me</button>
           </div>
-          <div class="preset-list" id="presetList" role="group" aria-label="Shader presets"></div>
-          <button type="button" class="btn ghost small full" id="reset">Reset to vanilla</button>
+          <div id="warnings" class="warnings" aria-live="polite"></div>
+          <div class="inspector-tabs" id="inspectorTabs" role="tablist" aria-label="Control groups"></div>
+          <div id="controls" class="inspector-body"></div>
+          <div class="inspector-foot">
+            <button type="button" class="btn ghost small full" id="reset">Reset to vanilla</button>
+          </div>
         </section>
 
-        <section class="card" aria-labelledby="packTitle">
+        <section class="card pack-card" aria-labelledby="packTitle">
           <div class="card-head">
             <div>
-              <span class="eyebrow">MANIFEST</span>
-              <h2 id="packTitle">Pack details</h2>
+              <span class="eyebrow">PACK FILES</span>
+              <h2 id="packTitle">Save and share</h2>
             </div>
           </div>
           <div class="field">
@@ -74,7 +94,6 @@
             <label for="packAuthor">Author <span class="opt">optional</span></label>
             <input id="packAuthor" type="text" maxlength="48" autocomplete="off" spellcheck="false" placeholder="Your Bloxd name">
           </div>
-          <button type="button" class="btn" id="downloadZip">Download pack .zip <span>↗</span></button>
           <div class="side-actions">
             <button type="button" class="btn ghost small" id="downloadRecipe">Save recipe</button>
             <button type="button" class="btn ghost small" id="importRecipe">Load recipe</button>
@@ -84,18 +103,6 @@
         </section>
       </aside>
     </div>
-
-    <section class="controls-wrap" aria-labelledby="controlsTitle">
-      <div class="section-head">
-        <div>
-          <span class="eyebrow">CONTROLS</span>
-          <h2 id="controlsTitle">Look and feel</h2>
-        </div>
-        <p class="section-note">Every control maps to a line of the generated shader.</p>
-      </div>
-      <div id="warnings" class="warnings" aria-live="polite"></div>
-      <div id="controls" class="controls"></div>
-    </section>
 
     <section class="card code-card" aria-labelledby="codeTitle">
       <div class="code-head">

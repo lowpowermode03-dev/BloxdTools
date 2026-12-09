@@ -153,6 +153,36 @@ try{
  await page.waitForFunction(()=>document.querySelector('#packName').value==='Imported look');
  ok('recipe import restores settings',(await page.locator('#v-shadowStrength').textContent()).trim()==='0.30');
  ok('imported recipe regenerates hooks',(await page.locator('#hookList').innerText()).includes('bloxdLiquidVertex'));
+ // The world uses real Bloxd textures, orbits, and relights for the time of day.
+ ok('shader world loads Bloxd textures',await page.evaluate(async()=>{
+   const {getTexture}=await import('/assets/textures.js');
+   return [4,28,126,471,152].every(id=>{const image=getTexture(id,'top');return image&&image.naturalWidth>0;});
+ }));
+ const brightness=()=>page.locator('#previewCanvas').evaluate(c=>{
+   const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let sum=0,n=0;
+   for(let i=0;i<d.length;i+=8000){sum+=d[i]*0.2126+d[i+1]*0.7152+d[i+2]*0.0722;n++;}
+   return sum/n;
+ });
+ const day=await brightness();
+ await page.locator('[data-time="night"]').click();await page.waitForTimeout(400);
+ ok('time of day relights the world',await page.locator('[data-time="night"]').getAttribute('aria-pressed')==='true'&&(await brightness())<day-10);
+ await page.locator('[data-time="midday"]').click();await page.waitForTimeout(300);
+ const beforeDrag=await page.locator('#previewCanvas').evaluate(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.join('').length);
+ const box=await page.locator('#previewCanvas').boundingBox();
+ await page.mouse.move(box.x+box.width*0.5,box.y+box.height*0.5);
+ await page.mouse.down();
+ await page.mouse.move(box.x+box.width*0.66,box.y+box.height*0.42,{steps:6});
+ await page.mouse.up();
+ await page.waitForTimeout(200);
+ const afterDrag=await page.evaluate(()=>{
+   const p=window.shaderStudio.preview;
+   return p.yaw;
+ });
+ ok('dragging orbits the world',Math.abs(afterDrag-0.86)>0.1&&beforeDrag>0);
+ await page.locator('#resetView').click();
+ await page.locator('#inspectorTabs button',{hasText:'Light'}).click();
+ ok('inspector tabs change the panel',await page.locator('#k-shadowStrength').isVisible()&&!(await page.locator('#k-tintStrength').isVisible()));
+ await page.locator('#inspectorTabs button',{hasText:'Colour'}).click();
  await page.locator('#reset').click();
  await page.waitForFunction(()=>document.querySelector('#packName').value==='My Bloxd shader');
  ok('reset returns to vanilla',(await page.locator('#hookList').innerText()).includes('vanilla'));

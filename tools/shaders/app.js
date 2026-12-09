@@ -7,7 +7,7 @@ import {
   changedKnobs,
 } from './model.js';
 import { packFiles, packZip, zipFileName, requiredHooks } from './generator.js';
-import { ShaderPreview } from './preview.js';
+import { ShaderPreview, TIMES } from './preview.js';
 import { downloadBlob } from '../m2b/js/util.js';
 
 const STORAGE_KEY = 'bloxdtools.shader.recipe.v1';
@@ -16,7 +16,18 @@ const GROUP_ORDER = ['Colour', 'Materials', 'Glow', 'Light & shadows', 'Fog', 'W
 
 let recipe = sanitizeRecipe(DEFAULT_RECIPE);
 let activeFile = 'terrain.wgsl';
+let activeGroup = 'Colour';
 let preview;
+
+const GROUP_INFO = {
+  Colour: 'Grade the whole world: brightness, saturation and an overall tint.',
+  Materials: 'Tint leaves, soil, sand and stone separately, using block flags.',
+  Glow: 'Add light to glowing blocks such as lava, lamps and glowing ore.',
+  Light: 'Sun or moon shadows, light shafts, and the colour of daylight.',
+  Fog: 'Scale the game fog and warm or cool its colour.',
+  Water: 'Colour water and let its surface swell. Terrain hooks never touch it.',
+  Motion: 'Lean plants and crops in the wind. Strict games keep them still.',
+};
 
 // ---------------------------------------------------------------- markup
 
@@ -42,15 +53,42 @@ function formatValue(knob, value) {
 
 function buildControls() {
   const host = $('controls');
+  const tabs = $('inspectorTabs');
   const groups = new Map(GROUP_ORDER.map((g) => [g, []]));
   for (const knob of KNOBS) groups.get(knob.group).push(knob);
 
   for (const [group, knobs] of groups) {
-    const card = document.createElement('section');
-    card.className = 'knob-card';
-    card.innerHTML = `<h3>${group}</h3>`;
-    for (const knob of knobs) card.appendChild(knobRow(knob));
-    host.appendChild(card);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('role', 'tab');
+    button.id = 'tab-' + group.replace(/\W+/g, '-').toLowerCase();
+    button.dataset.group = group;
+    button.textContent = group === 'Light & shadows' ? 'Light' : group;
+    button.setAttribute('aria-selected', String(group === activeGroup));
+    button.addEventListener('click', () => selectGroup(group));
+    tabs.appendChild(button);
+
+    const panel = document.createElement('section');
+    panel.className = 'knob-group';
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', button.id);
+    panel.dataset.group = group;
+    panel.hidden = group !== activeGroup;
+    const note = document.createElement('p');
+    note.textContent = GROUP_INFO[group] || '';
+    panel.appendChild(note);
+    for (const knob of knobs) panel.appendChild(knobRow(knob));
+    host.appendChild(panel);
+  }
+}
+
+function selectGroup(group) {
+  activeGroup = group;
+  for (const button of $('inspectorTabs').children) {
+    button.setAttribute('aria-selected', String(button.dataset.group === group));
+  }
+  for (const panel of $('controls').children) {
+    panel.hidden = panel.dataset.group !== group;
   }
 }
 
@@ -164,12 +202,15 @@ function renderMeta() {
   if (need.sway) hooks.push('bloxdModelVertex');
   const list = $('hookList');
   list.textContent = '';
+  const note = $('hookNote');
   if (!hooks.length) {
     const span = document.createElement('span');
     span.className = 'none';
-    span.textContent = 'vanilla — no hooks overridden';
+    span.textContent = 'vanilla';
     list.appendChild(span);
+    note.textContent = 'no hooks overridden — the world as Bloxd ships it';
   } else {
+    note.textContent = `${hooks.length} hook${hooks.length === 1 ? '' : 's'} overridden`;
     for (const hook of hooks) {
       const span = document.createElement('span');
       span.textContent = hook;
@@ -332,6 +373,7 @@ function wireActions() {
     recipe = sanitizeRecipe({ ...recipe, packName: e.target.value });
     if (!e.target.value.trim()) setStatus('Give the pack a name before downloading.', 'bad');
     else setStatus('Ready — the zip holds pack.json and your WGSL passes.');
+    $('worldPackName').textContent = recipe.packName;
     renderPresetState(); renderOutput(); renderMeta(); persist(); preview?.setRecipe(recipe);
   });
   $('packAuthor').addEventListener('input', (e) => {
@@ -366,6 +408,19 @@ function wireActions() {
     }
   }
 
+  for (const time of TIMES) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.time = time.id;
+    button.textContent = time.label;
+    button.setAttribute('aria-pressed', String(time.id === 'midday'));
+    button.addEventListener('click', () => {
+      preview?.setTimeOfDay(time.id);
+      for (const chip of $('timeChips').children) chip.setAttribute('aria-pressed', String(chip === button));
+    });
+    $('timeChips').appendChild(button);
+  }
+  $('resetView').addEventListener('click', () => preview?.resetView());
   $('compare').addEventListener('change', (e) => {
     preview?.setCompare(e.target.checked);
     setStatus(e.target.checked ? 'Comparing against vanilla on the left.' : 'Showing your pack alone.');
@@ -403,7 +458,9 @@ buildPresets();
 restore();
 wireActions();
 preview = new ShaderPreview($('previewCanvas'));
+preview.onReady = () => { $('loadingNote').hidden = true; };
 preview.setRecipe(recipe);
+$('worldPackName').textContent = recipe.packName;
 syncInputs();
 
 if (preview.motion) preview.start();
@@ -416,6 +473,7 @@ document.addEventListener('visibilitychange', () => {
 // wants to regenerate a pack from the console.
 window.shaderStudio = {
   get recipe() { return recipe; },
+  get preview() { return preview; },
   applyPreset: (id) => { recipe = applyPreset(id, recipe); syncInputs(); },
   packFiles: () => packFiles(recipe),
 };
