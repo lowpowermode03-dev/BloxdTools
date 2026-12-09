@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Image → Schematic · BloxdTools</title>
+  <meta name="description" content="Turn any PNG or JPG into a Bloxd.io schematic — palette quantization with optional Floyd–Steinberg dithering, exported as .bloxdschem straight from your browser.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/logo.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <style>
+    .page { max-width: 1080px; margin: 0 auto; padding: 30px 20px 60px; }
+    .page h1 { font-size: clamp(26px, 4vw, 36px); margin: 0 0 8px; letter-spacing: -.02em; }
+    .page .lede { color: var(--muted); margin: 0 0 22px; max-width: 700px; }
+    .drop {
+      display: block; width: 100%; color: var(--text); font: inherit;
+      border: 2px dashed var(--border); border-radius: 16px; background: var(--panel);
+      padding: 40px 20px; text-align: center; cursor: pointer;
+      transition: border-color .15s, background .15s;
+    }
+    .drop:hover, .drop.over { border-color: var(--brand); background: #fdf1ec; }
+    .drop-icon { font-size: 38px; }
+    .drop-title { font-size: 18px; font-weight: 750; margin: 8px 0 4px; }
+    .drop-sub { color: var(--muted); font-size: 14px; margin: 0; }
+    .drop input { display: none; }
+    .work { display: none; }
+    .work.on { display: block; }
+    .previews { display: grid; gap: 14px; grid-template-columns: 1fr; margin-top: 18px; }
+    @media (min-width: 760px) { .previews { grid-template-columns: 1fr 1fr; } }
+    .pv { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
+    .pv h3 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 800; }
+    .pv .box {
+      background: repeating-conic-gradient(#e9e6dd 0% 25%, #f3f1ea 0% 50%) 0 0/24px 24px;
+      border: 1px solid var(--border); border-radius: 10px; overflow: auto;
+      display: flex; align-items: center; justify-content: center; min-height: 180px; max-height: 420px;
+    }
+    .pv canvas { image-rendering: pixelated; max-width: 100%; height: auto; display: block; }
+    .controls {
+      display: flex; gap: 18px; flex-wrap: wrap; align-items: center;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+      padding: 16px 18px; margin-top: 16px;
+    }
+    .ctl { display: flex; flex-direction: column; gap: 6px; }
+    .ctl label { font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+    .ctl input[type="range"] { width: 180px; accent-color: var(--brand); }
+    .ctl .val { font-family: var(--mono); font-size: 13px; color: var(--text); }
+    .ctl.check { flex-direction: row; align-items: center; gap: 8px; }
+    .ctl.check label { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 600; color: var(--text); }
+    .ctl.check input { accent-color: var(--brand); width: 17px; height: 17px; }
+    .actions { display: flex; gap: 10px; margin-left: auto; flex-wrap: wrap; }
+    .btn {
+      font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer;
+      padding: 11px 20px; border-radius: 11px; border: 1px solid var(--border);
+      background: var(--panel-2); color: var(--text);
+    }
+    .btn:hover { border-color: var(--brand); }
+    .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+    .btn.primary:hover:not(:disabled) { background: #c2330c; }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .status { font-family: var(--mono); font-size: 12.5px; color: var(--muted); margin-top: 12px; min-height: 18px; }
+    .status.err { color: var(--bad); }
+    .note { margin-top: 16px; color: var(--muted); font-size: 13px; }
+    .note code { white-space: nowrap; }
+  </style>
+  <link rel="stylesheet" href="../../assets/polish.css">
+<link rel="stylesheet" href="../../assets/workspace.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span>
+      <span class="crumb">/ Image → Schematic</span>
+    </a>
+    <nav><a href="../../">All tools</a>
+      <a href="../m2b/">Converter</a>
+      <a href="../painter/">Painter</a>
+      <a href="../replay/">Replay</a>
+      <a href="../blocks/">Blocks</a>
+    </nav>
+  </header>
+
+  <main class="page">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#image"/></svg><span>CREATE / BLOCK ART</span></div><h1>Image → Schematic</h1>
+    <p class="lede">Drop a PNG or JPG and turn it into a flat <code>.bloxdschem</code> map-art
+       build — quantized to Bloxd's block palette, with optional dithering. Everything stays
+       in your browser.</p>
+
+    <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif" hidden>
+    <button class="drop" id="drop" type="button">
+      <div class="drop-icon"><img src="../../assets/upload.svg" width="40" height="40" alt=""></div>
+      <div class="drop-title" id="droptitle">Drop an image here or click to browse</div>
+      <p class="drop-sub">PNG · JPG · WEBP · GIF — resized to the block width you pick</p>
+    </button>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+
+    <div class="work" id="work">
+      <div class="controls">
+        <div class="ctl">
+          <label for="width">Block width</label>
+          <input type="range" id="width" min="16" max="448" step="16" value="128">
+          <span class="val" id="widthval">128 blocks</span>
+        </div>
+        <div class="ctl check">
+          <input type="checkbox" id="dither">
+          <label for="dither">Floyd–Steinberg dithering</label>
+        </div>
+        <div class="ctl check">
+          <input type="checkbox" id="fillair" checked>
+          <label for="fillair">Transparent → air</label>
+        </div>
+        <div class="ctl check"><input type="checkbox" id="textureview" checked><label for="textureview">Texture preview</label></div>
+        <div class="actions">
+          <button class="btn" id="reset" type="button">Choose another</button>
+          <button class="btn primary" id="export" type="button">Download .bloxdschem</button>
+        </div>
+      </div>
+
+
+
+      <div class="previews">
+        <div class="pv">
+          <h3>Original</h3>
+          <div class="box"><canvas id="orig"></canvas></div>
+        </div>
+        <div class="pv">
+          <h3>Bloxd blocks</h3>
+          <div class="box"><canvas id="result"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <p class="note">Load the file in Bloxd.io with <code>//schematic load</code> (drag the
+       <code>.bloxdschem</code> onto the game window). Builds exceeding the 200-chunk limit are
+       exported as a ZIP of parts, like the converter does.</p>
+  </main>
+
+  <script type="module" src="app.js"></script>
+<script type="module" src="../../assets/monitor-check.js"></script><script type="module" src="../../assets/ui.js"></script></body>
+</html>

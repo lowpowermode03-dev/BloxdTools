@@ -1,16 +1,16 @@
-/* BloxdTools — shared site theme (restructured UI, same palette) */
+/* BloxdTools — shared site theme: paper & ink, one bold accent */
 :root {
-  --bg: #0b0f14;
-  --panel: #121821;
-  --panel-2: #0f141b;
-  --border: #223046;
-  --text: #e6edf3;
-  --muted: #77839a;
-  --brand: #4aa3ff;
-  --brand-2: #3bd3c8;
-  --ok: #2ecc71;
-  --warn: #f1c40f;
-  --bad: #e74c3c;
+  --bg: #0b0e13;
+  --panel: #11161e;
+  --panel-2: #181f29;
+  --border: #26303e;
+  --text: #e8edf5;
+  --muted: #95a2b5;
+  --brand: #8be8da;
+  --brand-2: #b2f2e9;
+  --ok: #1e8e4e;
+  --warn: #b07d00;
+  --bad: #c62828;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --sans: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
@@ -25,11 +25,11 @@ body {
   text-rendering: optimizeLegibility;
   min-height: 100vh;
 }
-h1, h2, h3 { letter-spacing: -.012em; }
+h1, h2, h3 { letter-spacing: -.015em; font-weight: 800; }
 a { color: var(--brand); text-decoration: none; }
 a:hover { text-decoration: underline; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
-::selection { background: rgba(74,163,255,.35); }
+::selection { background: rgba(217, 58, 15, .22); }
 code {
   font-family: var(--mono);
   font-size: .9em;
@@ -39,20 +39,19 @@ code {
   padding: 1px 6px;
 }
 
-/* shared top bar — sticky with blur */
+/* shared top bar */
 .topbar {
   display: flex; align-items: center; justify-content: space-between;
   gap: 14px; flex-wrap: wrap;
   padding: 11px 22px;
   border-bottom: 1px solid var(--border);
-  background: linear-gradient(180deg, rgba(74,163,255,.08), transparent);
   position: sticky; top: 0; z-index: 40;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  background-color: rgba(11,15,20,.86);
+  background-color: rgba(247, 245, 240, .88);
 }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 750; color: var(--text); letter-spacing: -.01em; }
-.brand:hover { text-decoration: none; color: #fff; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 800; color: var(--text); letter-spacing: -.01em; }
+.brand:hover { text-decoration: none; color: var(--brand); }
 .brand .crumb { color: var(--muted); font-weight: 500; letter-spacing: 0; }
 .topbar nav { display: flex; gap: 4px; flex-wrap: wrap; }
 .topbar nav a {
@@ -60,4 +59,4 @@ code {
   padding: 6px 11px; border-radius: 8px; border: 1px solid transparent;
   transition: color .12s, background .12s, border-color .12s;
 }
-.topbar nav a:hover { color: var(--text); background: rgba(74,163,255,.1); border-color: var(--border); text-decoration: none; }
+.topbar nav a:hover { color: var(--brand); background: rgba(217, 58, 15, .07); border-color: var(--border); text-decoration: none; }

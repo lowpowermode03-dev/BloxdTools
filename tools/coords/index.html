@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coordinate Calculator · BloxdTools</title>
+  <meta name="description" content="Distance, bearing and chunk coordinates between two Bloxd.io points — straight-line, walking distance and compass direction, in your browser.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/logo.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <style>
+    .page { max-width: 940px; margin: 0 auto; padding: 30px 20px 60px; }
+    .page h1 { font-size: clamp(26px, 4vw, 36px); margin: 0 0 8px; letter-spacing: -.02em; }
+    .page .lede { color: var(--muted); margin: 0 0 24px; max-width: 680px; }
+    .points { display: grid; gap: 14px; grid-template-columns: 1fr; }
+    @media (min-width: 760px) { .points { grid-template-columns: 1fr 1fr; } }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
+    .panel h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 800; }
+    .xyz { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+    .xyz label { display: block; font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; }
+    .xyz input {
+      width: 100%; box-sizing: border-box; padding: 10px 11px; font-size: 15.5px;
+      font-family: var(--mono); background: var(--panel-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 9px;
+    }
+    .xyz input:focus { outline: none; border-color: var(--brand); }
+    .results { margin-top: 16px; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+    .results table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+    .results th {
+      text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em;
+      color: var(--muted); background: var(--panel-2); padding: 10px 16px; border-bottom: 1px solid var(--border);
+    }
+    .results td { padding: 10px 16px; border-bottom: 1px solid var(--border); }
+    .results tr:last-child td { border-bottom: none; }
+    .results td:first-child { color: var(--muted); }
+    .results td b { font-family: var(--mono); font-weight: 700; font-variant-numeric: tabular-nums; }
+    .heading { font-size: 17px; font-weight: 800; color: var(--brand); font-family: var(--mono); }
+    .note { margin-top: 14px; color: var(--muted); font-size: 13px; }
+    .err { color: var(--bad); font-size: 13.5px; margin-top: 10px; min-height: 18px; }
+  </style>
+  <link rel="stylesheet" href="../../assets/polish.css">
+<link rel="stylesheet" href="../../assets/workspace.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span>
+      <span class="crumb">/ Coordinate Calculator</span>
+    </a>
+    <nav><a href="../../">All tools</a>
+      <a href="../m2b/">Converter</a>
+      <a href="../replay/">Replay</a>
+      <a href="../painter/">Painter</a>
+      <a href="../blocks/">Blocks</a>
+    </nav>
+  </header>
+
+  <main class="page">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#coords"/></svg><span>PLAN / COORDINATES</span></div><h1>Coordinate Calculator</h1>
+    <p class="lede">Distance, compass bearing and chunk position between two points —
+       straight-line, walking distance and height difference, computed as you type.</p>
+
+    <div class="calc-grid coordinates-grid"><div>
+    <section class="points">
+      <div class="panel">
+        <h2>Point A (from)</h2>
+        <div class="xyz">
+          <div><label for="ax">X</label><input id="ax" type="text" value="0" inputmode="numeric"></div>
+          <div><label for="ay">Y</label><input id="ay" type="text" value="64" inputmode="numeric"></div>
+          <div><label for="az">Z</label><input id="az" type="text" value="0" inputmode="numeric"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Point B (to)</h2>
+        <div class="xyz">
+          <div><label for="bx">X</label><input id="bx" type="text" value="100" inputmode="numeric"></div>
+          <div><label for="by">Y</label><input id="by" type="text" value="72" inputmode="numeric"></div>
+          <div><label for="bz">Z</label><input id="bz" type="text" value="-250" inputmode="numeric"></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="err" id="err"></div>
+
+    </div><section class="results">
+      <table>
+        <thead><tr><th>Measure</th><th>Value</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </section>
+
+    </div>
+    <p class="note">Chunks are 32 blocks wide; chunk coordinates use floor division, so
+       chunk (0, 0) covers X/Z 0–31. Bearing is clockwise from north.</p>
+  </main>
+
+  <script type="module">
+    import { compare, parseTriple, fmt, axisLabel } from './calc.js';
+
+    const $ = id => document.getElementById(id);
+    const inputs = ['ax', 'ay', 'az', 'bx', 'by', 'bz'].map($);
+
+    function render() {
+      const a = parseTriple(`${$('ax').value} ${$('ay').value} ${$('az').value}`);
+      const b = parseTriple(`${$('bx').value} ${$('by').value} ${$('bz').value}`);
+      const err = $('err');
+      if (!a || !b) {
+        err.textContent = 'Enter three finite numbers for each point.';
+        return;
+      }
+      err.textContent = '';
+      const r = compare(a, b);
+
+      const bearing = r.bearingDeg === null ? '—'
+        : `${r.bearingDeg.toFixed(1)}° (${r.compass})`;
+
+      const rows = [
+        ['Direction A → B', `<span class="heading">${r.heading}</span>`],
+        ['ΔX · ΔY · ΔZ', `<b>${fmt(r.dx)} · ${fmt(r.dy)} · ${fmt(r.dz)}</b>`],
+        ['Straight-line distance', `<b>${fmt(r.straight)}</b> blocks`],
+        ['Walking distance (flat)', `<b>${fmt(r.horizontal)}</b> blocks`],
+        ['Step count (axis-aligned)', `<b>${fmt(r.manhattan)}</b> steps`],
+        ['Bearing', `<b>${bearing}</b>`],
+        ['Chunk of A', `<b>(${r.aChunk.x}, ${r.aChunk.z})</b>`],
+        ['Chunk of B', `<b>(${r.bChunk.x}, ${r.bChunk.z})</b>`],
+        ['Chunk delta', `<b>${axisLabel(r.chunkDelta.x, 'east', 'west')}</b> · <b>${axisLabel(r.chunkDelta.z, 'south', 'north')}</b>`],
+      ];
+      $('rows').innerHTML = rows
+        .map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`)
+        .join('');
+    }
+
+    inputs.forEach(i => i.addEventListener('input', render));
+    render();
+  </script>
+<script type="module" src="../../assets/monitor-check.js"></script><script type="module" src="../../assets/ui.js"></script></body>
+</html>

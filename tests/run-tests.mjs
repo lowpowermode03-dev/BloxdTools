@@ -179,5 +179,327 @@ console.log('\n[9] ZIP writer produces valid archives');
   check('local header signature present', buf.includes(Buffer.from([0x50, 0x4b, 0x03, 0x04])));
 }
 
+// ---------------------------------------------------------------- coordinate calculator
+console.log('\n[10] coordinate calculator math');
+{
+  const { compare, parseTriple, toChunk, fmt, axisLabel } = await import('../tools/coords/calc.js');
+
+  check('parseTriple comma form', deepEq(parseTriple('12, -64, 300'), { x: 12, y: -64, z: 300 }));
+  check('parseTriple space form', deepEq(parseTriple('1 2 3'), { x: 1, y: 2, z: 3 }));
+  check('parseTriple rejects 2 numbers', parseTriple('1 2') === null);
+  check('parseTriple rejects text', parseTriple('a b c') === null);
+
+  check('toChunk boundaries', toChunk(0) === 0 && toChunk(31) === 0 && toChunk(32) === 1
+    && toChunk(-1) === -1 && toChunk(-32) === -1 && toChunk(-33) === -2);
+
+  const east = compare({ x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 });
+  check('east bearing 90°', east.bearingDeg === 90 && east.compass === 'E');
+  check('east distances', east.straight === 10 && east.horizontal === 10 && east.manhattan === 10);
+
+  const north = compare({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -10 });
+  check('north bearing 0°', north.bearingDeg === 0 && north.compass === 'N');
+
+  const up = compare({ x: 0, y: 0, z: 0 }, { x: 0, y: 10, z: 0 });
+  check('same column heading', up.compass === null && up.heading === 'straight 10 up');
+
+  const down = compare({ x: 5, y: 64, z: 5 }, { x: 5, y: 59, z: 5 });
+  check('down heading', down.heading === 'straight 5 down');
+
+  const diag = compare({ x: 0, y: 0, z: 0 }, { x: 30, y: 4, z: -30 });
+  check('diag chunk delta', diag.chunkDelta.x === 0 && diag.chunkDelta.z === -1);
+
+  check('fmt integers', fmt(12) === '12' && fmt(1.25) === '1.25');
+  check('axisLabel', axisLabel(3, 'east', 'west') === '3 east'
+    && axisLabel(-2, 'east', 'west') === '2 west'
+    && axisLabel(0, 'east', 'west') === '0');
+}
+
+// ---------------------------------------------------------------- stack calculator
+console.log('\n[11] block stack calculator math');
+{
+  const { compute, parseDim, STACK, INVENTORY_STACKS } = await import('../tools/stack/calc.js');
+
+  const solid = compute(16, 16, 8, 'solid');
+  check('solid count', solid && solid.count === 2048);
+  check('solid stacks', solid.fullStacks === 2 && solid.remainder === 50 && solid.stacksTotal === 3);
+  check('solid inventories', solid.inventories === 0 && solid.invRemainder === 2048);
+
+  const odd = compute(4, 5, 5, 'solid');
+  check('remainder path', odd.count === 100 && odd.fullStacks === 0 && odd.remainder === 100 && odd.stacksTotal === 1);
+
+  const hollow = compute(16, 16, 8, 'hollow');
+  check('hollow shell', hollow.count === 2048 - 14 * 14 * 6);
+
+  const hollowFlat = compute(16, 16, 1, 'hollow');
+  check('hollow height 1 = full box', hollowFlat.count === 256);
+
+  const walls = compute(16, 16, 8, 'walls');
+  check('walls perimeter', walls.count === (2 * (16 + 16) - 4) * 8);
+
+  const floor = compute(16, 16, 99, 'floor');
+  check('floor ignores height', floor.count === 256 && floor.layers === 1);
+
+  check('hollow rejects 1-wide', compute(1, 16, 8, 'hollow') === null);
+  check('parseDim ok', parseDim('16') === 16 && parseDim('7.4') === 7);
+  check('parseDim rejects', parseDim('0') === null && parseDim('abc') === null && parseDim('1025') === null);
+}
+
+// ---------------------------------------------------------------- image → schematic
+console.log('\n[12] image → schematic pipeline');
+{
+  const { PALETTE } = await import('../tools/img2schem/palette.js');
+  const { nearestIndex, quantize, flatChunks, splitFlatParts } = await import('../tools/img2schem/convert.js');
+  const { writeBloxdschem } = await import('../tools/lib/schem.js');
+  const { parseBloxdschem } = await import('../tools/m2b/js/bloxd.js');
+  const { idToNameJson } = await import('../tools/m2b/js/blockdata.js');
+
+  check('palette size', PALETTE.length >= 60);
+  const ids = PALETTE.map(p => p.id);
+  check('palette ids unique', new Set(ids).size === ids.length);
+  check('palette ids known', ids.every(id => idToNameJson[String(id)] !== undefined));
+  check('palette rgb in range', PALETTE.every(p =>
+    p.rgb.length === 3 && p.rgb.every(v => Number.isInteger(v) && v >= 0 && v <= 255)));
+  const wools = PALETTE.filter(p => / Wool$/.test(p.name));
+  check('all 16 wools present', wools.length === 16);
+
+  // nearest: exact palette color maps to itself
+  const whiteIdx = PALETTE.findIndex(p => p.name === 'White Wool');
+  check('nearest exact', nearestIndex(...PALETTE[whiteIdx].rgb) === whiteIdx);
+
+  // 2×1 fixture: pure white + red-ish pixel
+  const px = new Uint8ClampedArray([
+    255, 255, 255, 255,
+    200, 40, 40, 255,
+  ]);
+  const q1 = quantize(px, 2, 1, {});
+  check('quantize ids in palette', [q1.ids[0], q1.ids[1]].every(id => ids.includes(id)));
+  check('white pixel → near-white block',
+    ['Snow', 'White Wool', 'White Concrete'].includes(PALETTE[q1.indices[0]].name));
+
+  // transparent pixel → air when fillAir, else quantized
+  const px2 = new Uint8ClampedArray([10, 20, 30, 0, 255, 255, 255, 255]);
+  const q2 = quantize(px2, 2, 1, { fillAir: true });
+  check('transparent → air', q2.ids[0] === 0 && q2.indices[0] === -1);
+  const q3 = quantize(px2, 2, 1, { fillAir: false });
+  check('transparent quantized when fillAir off', q3.ids[0] !== 0);
+
+  // dither path produces valid ids
+  const wide = new Uint8ClampedArray(4 * 4 * 4).fill(255);
+  const q4 = quantize(wide, 4, 4, { dither: true });
+  check('dither output valid', q4.ids.length === 16 && [...q4.ids].every(id => ids.includes(id) || id === 0));
+
+  // flat chunk layout: pixel (33,0) lands in chunk x=1 at local x=1, z=0
+  const ids40 = new Uint16Array(40);
+  ids40[33] = 65; // Red Wool at gx=33 → chunk 1, local x=1
+  const chunks = flatChunks(ids40, 40, 1);
+  check('flat chunk count', chunks.length === 2);
+  check('flat cell mapping', chunks[1].blocks[1 * 1024] === 65);
+  check('flat empty cells are air', chunks[0].blocks[0] === 0 && chunks[1].blocks[0] === 0);
+
+  // part splitting: 700×700 = 22×22 = 484 chunks → multiple parts ≤ 200
+  const big = new Uint16Array(700 * 700);
+  const bigChunks = flatChunks(big, 700, 700);
+  const parts = splitFlatParts(bigChunks, 700, 700);
+  check('split makes multiple parts', parts.length > 1);
+  check('parts within chunk limit', parts.every(p => p.chunks.length <= 200));
+  check('part sizes cover width', parts.reduce((n, p) => n + p.size[0], 0) === 700);
+  check('part chunk x rebased', parts.every(p => p.chunks.every(c => c.pos[0] >= 0)));
+
+  // full round trip through our own writer + the converter's reader
+  const art = new Uint16Array(64 * 2);
+  art[0] = 65; art[63] = 51; art[64 * 1 + 32] = 86;
+  const artChunks = flatChunks(art, 64, 2);
+  const bytes = writeBloxdschem({ name: 'fixture', size: [64, 1, 2], chunks: artChunks });
+  check('writer header', bytes[0] === 5 && bytes[1] === 0 && bytes[2] === 0 && bytes[3] === 0);
+  const back = parseBloxdschem(bytes);
+  check('round-trip size', deepEq(back.size, [64, 1, 2]));
+  check('round-trip name', back.name === 'fixture');
+  const backFlat = back.chunks.flatMap(c => [...c.blocks]);
+  const expect = [];
+  for (let cz = 0; cz < 1; cz++) for (let cx = 0; cx < 2; cx++) {
+    const chunk = artChunks.find(c => c.pos[0] === cx && c.pos[2] === cz);
+    expect.push(...chunk.blocks);
+  }
+  check('round-trip blocks', deepEq(backFlat, expect));
+}
+
+// [13] Voxel model and camera fixtures
+{
+  const { World } = await import('../tools/voxel/world.js');
+  const { makeCamera, project, unproject } = await import('../tools/voxel/camera.js');
+  const w = new World();
+  check('voxel place', w.set(2,3,4,51) && w.get(2,3,4)===51);
+  check('voxel bounds', !w.set(-1,0,0,51) && !w.set(32,0,0,51));
+  check('voxel integer validation', !w.set(.5,0,0,51));
+  check('voxel no-op', !w.set(2,3,4,51));
+  w.set(2,3,4,65); w.undo();
+  check('voxel undo', w.get(2,3,4)===51);
+  w.redo(); check('voxel redo', w.get(2,3,4)===65);
+  w.undo(); w.set(1,0,0,52);
+  check('voxel new edit clears redo', !w.redo());
+  const schem = w.schematic('fixture');
+  check('voxel extent', deepEq(schem.size,[3,4,5]));
+  check('voxel chunk index', schem.chunks[0].blocks[2*1024+3*32+4]===51);
+  w.set(2,3,4,0);check('voxel erase', w.get(2,3,4)===0);
+  for(const yaw of [0,35,90,180,270]) {
+    const cam=makeCamera({yaw,pitch:32,target:[16,0,16],zoom:19});
+    const view={cx:400,cy:250}, p=[7.25,3,12.5];
+    const screen=project(cam,p,view), back=unproject(cam,screen.sx,screen.sy,3,view);
+    check('camera round-trip yaw '+yaw,back.every((n,i)=>Math.abs(n-p[i])<1e-9));
+  }
+}
+
+// [14] Visitor-triggered monitor: fixture-only HTTP and state adapters.
+{
+  const { checkBuild } = await import('../server/build-monitor.js');
+  const { createHash } = await import('node:crypto');
+  const digest = text => createHash('sha256').update(text).digest('hex');
+  let hash=null, locked=false, reports='fixture build A', posts=[], done=0;
+  const store={claim:async()=>locked?null:{hash},finish:async(_,next)=>{hash=next;done++;}};
+  const fetcher=async(url,opts)=>{
+    if(opts?.method==='POST'){posts.push(JSON.parse(opts.body));return new Response('{}');}
+    return new Response(reports);
+  };
+  const args={store,fetcher,webhook:'https://discord.com/api/webhooks/fixture/fixture'};
+  check('monitor baseline is silent',(await checkBuild(args)).status==='baseline' && posts.length===0);
+  check('monitor unchanged is silent',(await checkBuild(args)).status==='unchanged' && posts.length===0);
+  reports='fixture build B';
+  check('monitor new report notifies',(await checkBuild(args)).status==='notified' && posts.length===1);
+  check('monitor saves latest hash',hash===digest(reports));
+  check('monitor disables Discord mentions',posts[0].allowed_mentions.parse.length===0);
+  locked=true;
+  check('monitor gate skips check',(await checkBuild(args)).status==='recently-checked');
+  locked=false;reports='fixture build C';const before=done;
+  try{await checkBuild({...args,fetcher:async(_,o)=>new Response(o?.method==='POST'?'error':reports,{status:o?.method==='POST'?500:200})});}catch{}
+  check('monitor failed delivery preserves previous state',done===before && hash===digest('fixture build B'));
+  const handler=(await import('../api/build-monitor.js')).default;
+  const res={setHeader(){},status(n){this.code=n;return this;},json(data){this.data=data;return this;}};
+  await handler({method:'GET',headers:{}},res);check('monitor endpoint rejects GET',res.code===405);
+  await handler({method:'POST',headers:{origin:'https://untrusted.invalid'}},res);check('monitor endpoint rejects foreign origin',res.code===403);
+}
+
+// [15] Image sizing and narrow-wall regressions.
+{
+  const {targetSize}=await import('../tools/img2schem/size.js');
+  const {compute}=await import('../tools/stack/calc.js');
+  check('image landscape size',deepEq(targetSize(2000,1000,128),{w:128,h:64}));
+  check('image portrait bounded',deepEq(targetSize(1,100000,448),{w:1,h:448}));
+  check('image panoramic bounded',deepEq(targetSize(100000,1,448),{w:448,h:1}));
+  check('image small can upscale',deepEq(targetSize(16,16,128),{w:128,h:128}));
+  let bad=false;try{targetSize(0,3);}catch{bad=true;}check('image invalid dimensions rejected',bad);
+  check('walls single column',compute(1,1,5,'walls').count===5);
+  check('walls narrow strip',compute(1,5,3,'walls').count===15);
+  check('calculator invalid dimensions',compute(-1,2,3,'solid')===null);
+}
+
+// [16] Replay footprint fixtures: negative coordinates and vertical chunk columns.
+{
+  const {footprint}=await import('../tools/replay/footprint.js');
+  check('empty footprint',footprint([])===null);
+  const f=footprint([{x:-2,y:0,z:4},{x:-2,y:3,z:4},{x:1,y:0,z:-1}]);
+  check('footprint deduplicates vertical columns',f.columns.length===2);
+  check('footprint keeps highest layer',f.columns.find(c=>c.x===-2).y===3);
+  check('footprint covers negative coordinates',f.minX===-2&&f.maxX===1&&f.minZ===-1&&f.maxZ===4);
+}
+
+// Texture metadata invariants; PNGs are data, never executed source.
+{
+ const {BLOCK_TEXTURES}=await import('../assets/texture-manifest.js');
+ const {PALETTE}=await import('../tools/img2schem/palette.js');
+ const {textureUrl}=await import('../assets/textures.js');
+ check('all conversion palette IDs have real texture mappings',PALETTE.every(b=>BLOCK_TEXTURES[b.id]));
+ check('grass distinguishes top and side',BLOCK_TEXTURES[4].top==='grass_top'&&BLOCK_TEXTURES[4].side==='grass_block_side');
+ check('unknown IDs do not invent a texture',textureUrl(999999)===null);
+ const files=new Set(Object.values(BLOCK_TEXTURES).flatMap(b=>[b.top,b.side]));
+ check('mapped files contain valid PNG signatures',[...files].every(name=>readFileSync(new URL(`../assets/textures/${name}.png`,import.meta.url)).subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))));
+}
+
+// Replay video helpers: format selection and top-surface extraction.
+{
+ const {chooseVideoFormat,surfaceChunk}=await import('../tools/replay/video.js');
+ class FakeRecorder{static isTypeSupported(mime){return mime==='video/mp4;codecs=avc1.42E01E'||mime==='video/webm';}}
+ check('video exporter prefers MP4 when supported',chooseVideoFormat(FakeRecorder).extension==='mp4');
+ class WebmRecorder{static isTypeSupported(mime){return mime==='video/webm;codecs=vp9';}}
+ check('video exporter falls back to WebM',chooseVideoFormat(WebmRecorder).extension==='webm');
+ const cells=new Uint32Array(32768);cells[1*1024+2*32+3]=4;
+ const surface=surfaceChunk({x:-1,y:2,z:3},cells,1);
+ check('video surface uses highest occupied block',surface.length===1&&surface[0].x===-31&&surface[0].y===67&&surface[0].z===99&&surface[0].id===4);
+}
+
+// Shader Studio: recipe sanitising, WGSL generation and pack packaging.
+{
+  const {sanitizeRecipe,applyPreset,PRESETS,DEFAULT_RECIPE,KNOBS,hexToRgb,recipeToJson,recipeFromJson,changedKnobs}=await import('../tools/shaders/model.js');
+  const {packFiles,packZip,zipFileName,f32,manifest,terrainFile,liquidFile,modelFile}=await import('../tools/shaders/generator.js');
+
+  const allPresets=[...PRESETS.map(p=>applyPreset(p)),sanitizeRecipe({...DEFAULT_RECIPE,waveHeight:0.2,plantSway:0.08,waterStrength:0.4,glowStrength:2,pulseAmount:0.6,shadowStrength:0.5,shaftStrength:0.5,fogTintStrength:0.5,sunTintStrength:0.5})];
+  const files=allPresets.flatMap(r=>packFiles(r));
+  const wgsl=files.filter(f=>f.name.endsWith('.wgsl')).map(f=>f.text);
+
+  check('shader manifest declares apiVersion 5',JSON.parse(manifest(DEFAULT_RECIPE)).apiVersion===5);
+  check('shader manifest carries name and author',(()=>{const m=JSON.parse(manifest({...DEFAULT_RECIPE,packName:'Aurora',author:'Nova'}));return m.name==='Aurora'&&m.author==='Nova';})());
+  check('shader manifest omits an empty author',!('author' in JSON.parse(manifest({...DEFAULT_RECIPE,author:''}))));
+  check('shader name strips markup and newlines',(()=>{const r=sanitizeRecipe({...DEFAULT_RECIPE,packName:'<b>x</b>\nname'});return !/[<>\n]/.test(r.packName)&&r.packName.includes('x');})());
+  check('shader numbers clamp to their slider range',(()=>{const r=sanitizeRecipe({brightness:99,saturation:-5,waveHeight:'abc'});return r.brightness===1.6&&r.saturation===0&&r.waveHeight===0;})());
+  check('shader colours reject junk hex',sanitizeRecipe({tintColour:'nope'}).tintColour==='#ffffff'&&sanitizeRecipe({tintColour:'#ABC'}).tintColour==='#aabbcc');
+  check('shader colours convert to linear-ish rgb triplets',hexToRgb('#ff8000').map(v=>Math.round(v*255)).join()==='255,128,0');
+
+  check('every pack starts with pack.json',allPresets.every(r=>packFiles(r)[0].name==='pack.json'));
+  check('every pack has at least one .wgsl file',allPresets.every(r=>packFiles(r).some(f=>f.name.endsWith('.wgsl'))));
+  check('vanilla pack overrides no behaviour',(()=>{const f=packFiles(DEFAULT_RECIPE);const w=f.find(x=>x.name==='terrain.wgsl').text;return f.length===2&&w.includes('return bloxdDefaultSurface(s);')&&!w.includes('bloxdTerrainLight');})());
+  check('generated shaders never build engine structs by hand',wgsl.every(t=>!/Bloxd(Surface|Light|Vertex)\s*\(/.test(t)));
+  check('generated shaders start from the default helpers',wgsl.every(t=>!/fn bloxd(Terrain|Liquid|Model)(Surface|Light)/.test(t)||/bloxdDefault(Surface|Light)\(/.test(t)));
+  check('generated shaders avoid bindings and samplers',wgsl.every(t=>!t.includes('@group')&&!t.includes('@binding')&&!t.includes('textureSample')));
+  check('colour hooks are not hidden behind strict guards',wgsl.every(t=>{
+    const i=t.indexOf('fn bloxdTerrainSurface');
+    if(i<0)return true;
+    const before=t.slice(0,i);
+    const open=before.lastIndexOf('#ifndef BLOXD_STRICT'),close=before.lastIndexOf('#endif');
+    return open<0||open<close;
+  }));
+  check('every conditional block is closed',wgsl.every(t=>(t.match(/#(ifdef|ifndef)/g)||[]).length===(t.match(/#endif/g)||[]).length));
+  check('vertex hooks stay inside BLOXD_STRICT guards',wgsl.every(t=>[...t.matchAll(/fn bloxd(Terrain|Liquid|Model)Vertex/g)].every(m=>{
+    const before=t.slice(0,m.index);
+    return before.lastIndexOf('#ifndef BLOXD_STRICT')>before.lastIndexOf('#endif');
+  })));
+  check('braces balance in every generated pass',wgsl.every(t=>{const o=(t.match(/{/g)||[]).length,c=(t.match(/}/g)||[]).length;return o===c;}));
+  check('float literals always carry a decimal point',[-0.001,0,0.5,1,72,3.14159].every(n=>/^-?\d+\.\d+$/.test(f32(n))));
+  check('strict guards wrap liquid waves only when waves exist',(()=>{const withWaves=liquidFile({...DEFAULT_RECIPE,waveHeight:0.1});const tintOnly=liquidFile({...DEFAULT_RECIPE,waterStrength:0.5});return withWaves.includes('#ifndef BLOXD_STRICT')&&!tintOnly.includes('bloxdLiquidVertex');})());
+  check('model sway respects the strict guard',(()=>{const m=modelFile({...DEFAULT_RECIPE,plantSway:0.05});return m.includes('#ifndef BLOXD_STRICT')&&m.includes('fn bloxdModelVertex')&&m.indexOf('#ifndef BLOXD_STRICT')<m.indexOf('fn bloxdModelVertex');})());
+  check('no model pass is written without plant sway',modelFile({...DEFAULT_RECIPE,plantSway:0})===null);
+  check('glow uses the emissive flag, not block names',(()=>{const t=terrainFile({...DEFAULT_RECIPE,glowStrength:1.5});return t.includes('s.flags.emissive')&&!t.includes('bloxdTextureId');})());
+  check('material tints branch on v5 flags',(()=>{const t=terrainFile({...DEFAULT_RECIPE,vegetationStrength:0.5,sandStrength:0.4});return t.includes('s.flags.vegetation')&&t.includes('s.flags.sand')&&!t.includes('s.flags.dirt');})());
+  check('shadow strength dims sky light, not the finished colour',(()=>{const t=terrainFile({...DEFAULT_RECIPE,shadowStrength:0.4});return t.includes('incoming.skyLight')&&t.includes('bloxdShadow()')&&!t.includes('out.colour *= ST_SHADOW');})());
+  check('light hooks finish through bloxdDefaultLight',(()=>{const t=terrainFile({...DEFAULT_RECIPE,shadowStrength:0.4});return t.includes('bloxdDefaultLight(surface, incoming)');})());
+  check('light hooks copy their input before editing it',(()=>{const t=terrainFile({...DEFAULT_RECIPE,shadowStrength:0.4});return t.includes('var incoming = light;');})());
+  check('every constant used is declared',wgsl.every(t=>{
+    const declared=new Set([...t.matchAll(/^const (ST_[A-Z_]+):/gm)].map(m=>m[1]));
+    const used=new Set([...t.matchAll(/ST_[A-Z_]+/g)].map(m=>m[0]));
+    return [...used].every(name=>declared.has(name));
+  }));
+  check('no constant is declared twice',wgsl.every(t=>{const names=[...t.matchAll(/^const (ST_[A-Z_]+):/gm)].map(m=>m[1]);return names.length===new Set(names).size;}));
+  check('recipe JSON round trips',(()=>{const r=applyPreset('crystal');const back=recipeFromJson(recipeToJson(r));return JSON.stringify(back)===JSON.stringify(sanitizeRecipe(r));})());
+  check('recipe JSON accepts a bare recipe object',recipeFromJson(JSON.stringify(DEFAULT_RECIPE)).packName===DEFAULT_RECIPE.packName);
+  check('recipe JSON rejects unrelated files',(()=>{try{recipeFromJson('{"hello":1}');return false;}catch{return true;}})());
+  check('recipe JSON rejects broken JSON',(()=>{try{recipeFromJson('{oops');return false;}catch{return true;}})());
+  check('changed knob list is empty for vanilla',changedKnobs(DEFAULT_RECIPE).length===0);
+  check('presets all differ from vanilla',PRESETS.filter(p=>p.id!=='vanilla').every(p=>changedKnobs(applyPreset(p)).length>2));
+  check('presets keep the pack name and author',(()=>{const base={...DEFAULT_RECIPE,packName:'Keep',author:'Me'};const r=applyPreset('neon',base);return r.packName==='Keep'&&r.author==='Me';})());
+  check('every preset value stays inside its knob range',PRESETS.every(p=>Object.entries(p.values).every(([id,v])=>{const k=KNOBS.find(x=>x.id===id);return k&&(k.type==='colour'?/^#[0-9a-f]{6}$/.test(v):v>=k.min&&v<=k.max);})));
+  check('pack size stays inside Bloxd limits',allPresets.every(r=>{const f=packFiles(r);const bytes=f.reduce((n,x)=>n+new TextEncoder().encode(x.text).length,0);return f.length<=256&&bytes<=256*1024;}));
+  check('zip file names are slugs',zipFileName({...DEFAULT_RECIPE,packName:'Golden  Hour!!'})==='golden-hour.zip');
+  check('zip file names fall back for unsymboled packs',zipFileName({...DEFAULT_RECIPE,packName:'★★★'})==='bloxd-shader.zip');
+
+  const zip=new Uint8Array(await packZip(applyPreset('golden')).arrayBuffer());
+  const names=['pack.json','terrain.wgsl'];
+  check('pack zip has a local file header',zip[0]===0x50&&zip[1]===0x4b&&zip[2]===3&&zip[3]===4);
+  const eocdOffset=zip.length-22;
+  check('pack zip ends with a central directory',zip[eocdOffset]===0x50&&zip[eocdOffset+1]===0x4b&&zip[eocdOffset+2]===5&&zip[eocdOffset+3]===6);
+  const count=zip[eocdOffset+10]|(zip[eocdOffset+11]<<8);
+  check('pack zip lists its entries',count===2);
+  check('pack zip stores both pack files',names.every(n=>new TextDecoder().decode(zip).includes(n)));
+  const text=new TextDecoder().decode(zip);
+  check('pack zip carries the manifest name',text.includes('"apiVersion": 5')&&text.includes('My Bloxd shader'));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -3,7 +3,9 @@
 **BloxdTools** is a free, browser-based toolbox for [Bloxd.io](https://bloxd.io) creators —
 a small suite of tools that each run entirely in your browser: a **Schematic Converter**
 (Minecraft ⇄ Bloxd), a **Bloxd Replay Extractor**, a **Map Painter** and a **Block
-Explorer**. Everything is client-side: no servers, no uploads, no build step.
+Explorer**, plus coordinate and material calculators, an **Image → Schematic** converter,
+a **3D Voxel Studio** and a no-code **Shader Studio**. Build tools are client-side: no
+uploads or build step. Update notifications use a private server endpoint.
 
 ## Tools
 
@@ -28,7 +30,10 @@ Behaviour notes:
 
 ### 🎬 Bloxd Replay Extractor — `tools/replay/`
 
-An in-browser decoder and viewer for `.bloxdreplay` recordings (version 9). Tabs for:
+An in-browser decoder and viewer for `.bloxdreplay` recordings (version 9).
+The workspace has keyboard-accessible sidebar sections, a recorded-chunk footprint
+map, real recording counters, searchable record tables, and clear load/error states.
+Sections include:
 
 - **Terrain** — rebuild the recorded world (chunk adds/removes and every block edit in
   tick order) and export it as `.bloxdschem` parts in a `.zip`, with air-gap padding so
@@ -59,17 +64,62 @@ Layer-by-layer schematic editor that runs entirely in the browser:
 Searchable table of every Bloxd.io block id with its name and Minecraft equivalent —
 straight from the converter's mapping tables (2,090 ids).
 
+### Image → Schematic — `tools/img2schem/`
+
+Convert PNG/JPG images to flat Bloxd block art with an 81-block color palette,
+optional Floyd–Steinberg dithering, transparency handling, and automatic export
+splitting. Block colors are approximations, not texture samples.
+
+### Voxel Studio — `tools/voxel/`
+
+A layer-based 32 × 32 × 32 block builder with an orthographic orbit camera, zoom,
+undo/redo, local browser autosave, and `.bloxdschem` download. Layers above the
+active editing layer are hidden. The palette is shared with the image converter.
+
+### Shader Studio — `tools/shaders/`
+
+Build a Bloxd shader pack without writing WGSL, against a live textured world.
+Colour pickers and sliders drive a recipe — brightness and saturation, per-material
+tints for leaves, soil, sand and stone, extra glow and pulsing, sun shadows and
+light shafts, fog colour, water tint and waves, plant sway — and the studio writes
+the API v5 hooks for you.
+
+- **World preview** drawn with the real default-pack PNGs: grass, soil, sand,
+  stone, logs, leaves, water, magma and flowers. Drag to orbit, scroll to zoom,
+  double-click to reset, and switch Dawn / Midday / Sunset / Night to see the pack
+  under different light. Shadows, fog, waves, sway and glow use the same maths the
+  generator writes; *Compare* splits vanilla against your pack.
+- **Presets** (Golden hour, Neon world, Crystal water, Dreamy, Desert heat) plus
+  *Surprise me*, and recipe JSON export/import for sharing a look.
+- **Inspector** with one tab per group, so a control is never more than a click
+  away. Every knob maps to a line of the generated shader.
+- **Generated WGSL** per file, copyable or downloadable, always starting from
+  `bloxdDefaultSurface`/`bloxdDefaultLight`, never building engine structs by hand,
+  and keeping vertex hooks inside `#ifndef BLOXD_STRICT`.
+- **Download pack .zip** with `pack.json` (`apiVersion: 5`) and one file per pass,
+  ready for Settings → Graphics → Shader Pack.
+
+The generator (`generator.js`) is pure and covered by the Node suite: it only emits
+the hooks a recipe changes and checks that every constant it references exists.
+`preview.js` never compiles WGSL; it is an approximation for feedback.
+
+### Calculators — `tools/coords/` and `tools/stack/`
+
+Compare positions, measure distances, and find chunk coordinates. Estimate blocks,
+stacks, inventories, and chests for solid boxes, hollow shells, walls, or platforms.
+
 ## Development
 
 ```bash
 # serve the site locally
 python3 -m http.server 8000
 
-# run the test-suite
-node tests/run-tests.mjs          # or: npm test
+# install server/test dependencies and run the test-suite
+npm ci
+npm test
 ```
 
-The suite runs **41 checks** over golden fixture data kept in `tests/fixtures/`
+The suite runs **174 checks** over golden fixture data kept in `tests/fixtures/`
 (parsing, rewriting, codecs, byte-parity, chunk splitting, round-trips, block mappings,
 schematic writing and ZIP output).
 
@@ -82,8 +132,78 @@ tools/m2b/               ← Schematic Converter (ES modules, no build)
 tools/replay/            ← Bloxd Replay Extractor (decoder + viewer)
 tools/painter/           ← Map Painter (layer editor)
 tools/blocks/            ← Block Explorer (mapping tables UI)
+tools/shaders/           ← Shader Studio (recipe model, WGSL generator, preview)
 tests/                   ← fixture data + test runner
 .github/workflows/       ← CI: tests, then GitHub Pages deploy
 ```
 
 *Unofficial fan project — not affiliated with the Bloxd.io developers.*
+
+## Build update monitor
+
+`tools/monitor/` displays public reports and a read-only, revision-pinned frontend
+code browser for archived main files and JS/CSS chunks. It never executes archived
+code. Large source files are fetched only on request, with an 8 MB viewer limit.
+
+All tool index pages and the homepage load `assets/monitor-check.js`. Visible
+visitors trigger `POST /api/build-monitor` every five minutes. No visitors means
+no checks. The server reads only the fixed upstream report and never accepts
+client-provided messages or webhook URLs. A private Vercel Blob file with conditional writes permits
+one check globally per five minutes, including across serverless instances.
+The first check establishes a silent baseline; later report changes post to Discord.
+GitHub rate limits and provider/network errors may delay delivery. A crash after
+Discord accepts a message but before state is saved can cause a later duplicate.
+
+Private setup (not yet provisioned):
+1. Connect a private Vercel Blob store to the existing Vercel project. This
+   provides `BLOB_READ_WRITE_TOKEN` for one tiny shared state file—no database.
+2. Set the server environment variable `DISCORD_WEBHOOK_URL` (use a rotated webhook).
+3. Redeploy. Until configured, the endpoint returns 503 without sending messages.
+
+The Blob token and webhook must never be included in static/browser files.
+There is no Supabase dependency or database. Allowed browser origins are
+explicitly listed in the endpoint; an optional `MONITOR_ALLOWED_ORIGIN` adds one.
+Origin checks do not authenticate non-browser clients; the atomic global gate
+also bounds those requests. The old GitHub workflow is manual-only now, and is
+not needed for the visitor-triggered monitor. Do not run both notification paths.
+
+All existing tools remain client-side. Discord notifications are the exception
+and require the private server endpoint plus durable state.
+
+## UI regression checks
+
+The optional `tests/browser-smoke.mjs` exercises file selection, invalid-image
+feedback, image conversion and schematic download, custom-select keyboard input,
+code browsing/search, and desktop/mobile layouts using only generated fixtures.
+All GitHub report/code and notification requests are mocked.
+
+Start a static server on port 8080, install `playwright` and
+`@sparticuz/chromium` in a temporary directory, then run:
+
+```bash
+BROWSER_TOOLS_PATH=/path/to/temp-directory node tests/browser-smoke.mjs
+```
+
+The host needs Chromium's shared libraries (or the matching libraries supplied
+with the Chromium package on `LD_LIBRARY_PATH`). No browser binaries or screenshots
+are tracked in the repository. The normal test suite uses `npm ci && npm test`.
+
+## Visual system
+
+`assets/workspace.css` defines the shared dark graphite workspace styling.
+`assets/logo.svg` is a path-defined BT monogram; `assets/icons.svg` contains the
+matching line-icon symbols. These are editable vector assets, not raster images
+or image-generator output. The homepage uses `assets/landing.css`, the replay
+workspace has its own layout in `tools/replay/replay.css`, and Shader Studio's
+layout lives in `tools/shaders/studio.css`.
+
+The browser suite currently runs 84 fixture-only checks, including replay summary
+data, chunk footprint rendering, player search/details, accessible tab navigation,
+terrain/JSON exports, failed-load cleanup, homepage tool filtering, and Shader
+Studio presets, texture loading, time-of-day lighting, orbiting, recipe import and
+pack download.
+
+### Block textures
+
+Block explorer and painter swatches, painter tiles, voxel faces, image-art previews
+and the Shader Studio world use locally served Bloxd default-pack PNGs. The mapping covers 159 block IDs, including the complete image/voxel conversion palette. Unknown blocks retain neutral swatches. Image-art texture preview is display-only and can be disabled; color matching and exported block IDs are unchanged. Asset bundle hashes are recorded in `assets/textures/source.json`; no game executable code is bundled.
