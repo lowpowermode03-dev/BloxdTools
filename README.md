@@ -3,7 +3,8 @@
 **BloxdTools** is a free, browser-based toolbox for [Bloxd.io](https://bloxd.io) creators —
 a small suite of tools that each run entirely in your browser: a **Schematic Converter**
 (Minecraft ⇄ Bloxd), a **Bloxd Replay Extractor**, a **Map Painter** and a **Block
-Explorer**. Everything is client-side: no servers, no uploads, no build step.
+Explorer**, plus coordinate and material calculators, an **Image → Schematic** converter
+and a **3D Voxel Studio**. Everything is client-side: no servers, no uploads, no build step.
 
 ## Tools
 
@@ -58,6 +59,23 @@ Layer-by-layer schematic editor that runs entirely in the browser:
 
 Searchable table of every Bloxd.io block id with its name and Minecraft equivalent —
 straight from the converter's mapping tables (2,090 ids).
+
+### Image → Schematic — `tools/img2schem/`
+
+Convert PNG/JPG images to flat Bloxd block art with an 81-block color palette,
+optional Floyd–Steinberg dithering, transparency handling, and automatic export
+splitting. Block colors are approximations, not texture samples.
+
+### Voxel Studio — `tools/voxel/`
+
+A layer-based 32 × 32 × 32 block builder with an orthographic orbit camera, zoom,
+undo/redo, local browser autosave, and `.bloxdschem` download. Layers above the
+active editing layer are hidden. The palette is shared with the image converter.
+
+### Calculators — `tools/coords/` and `tools/stack/`
+
+Compare positions, measure distances, and find chunk coordinates. Estimate blocks,
+stacks, inventories, and chests for solid boxes, hollow shells, walls, or platforms.
 
 ## Development
 

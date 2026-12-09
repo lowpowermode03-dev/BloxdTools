@@ -323,5 +323,31 @@ console.log('\n[12] image → schematic pipeline');
   check('round-trip blocks', deepEq(backFlat, expect));
 }
 
+// [13] Voxel model and camera fixtures
+{
+  const { World } = await import('../tools/voxel/world.js');
+  const { makeCamera, project, unproject } = await import('../tools/voxel/camera.js');
+  const w = new World();
+  check('voxel place', w.set(2,3,4,51) && w.get(2,3,4)===51);
+  check('voxel bounds', !w.set(-1,0,0,51) && !w.set(32,0,0,51));
+  check('voxel integer validation', !w.set(.5,0,0,51));
+  check('voxel no-op', !w.set(2,3,4,51));
+  w.set(2,3,4,65); w.undo();
+  check('voxel undo', w.get(2,3,4)===51);
+  w.redo(); check('voxel redo', w.get(2,3,4)===65);
+  w.undo(); w.set(1,0,0,52);
+  check('voxel new edit clears redo', !w.redo());
+  const schem = w.schematic('fixture');
+  check('voxel extent', deepEq(schem.size,[3,4,5]));
+  check('voxel chunk index', schem.chunks[0].blocks[2*1024+3*32+4]===51);
+  w.set(2,3,4,0);check('voxel erase', w.get(2,3,4)===0);
+  for(const yaw of [0,35,90,180,270]) {
+    const cam=makeCamera({yaw,pitch:32,target:[16,0,16],zoom:19});
+    const view={cx:400,cy:250}, p=[7.25,3,12.5];
+    const screen=project(cam,p,view), back=unproject(cam,screen.sx,screen.sy,3,view);
+    check('camera round-trip yaw '+yaw,back.every((n,i)=>Math.abs(n-p[i])<1e-9));
+  }
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
