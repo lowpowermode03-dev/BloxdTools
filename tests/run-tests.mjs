@@ -402,5 +402,17 @@ console.log('\n[12] image → schematic pipeline');
   check('footprint covers negative coordinates',f.minX===-2&&f.maxX===1&&f.minZ===-1&&f.maxZ===4);
 }
 
+// Texture metadata invariants; PNGs are data, never executed source.
+{
+ const {BLOCK_TEXTURES}=await import('../assets/texture-manifest.js');
+ const {PALETTE}=await import('../tools/img2schem/palette.js');
+ const {textureUrl}=await import('../assets/textures.js');
+ check('all conversion palette IDs have real texture mappings',PALETTE.every(b=>BLOCK_TEXTURES[b.id]));
+ check('grass distinguishes top and side',BLOCK_TEXTURES[4].top==='grass_top'&&BLOCK_TEXTURES[4].side==='grass_block_side');
+ check('unknown IDs do not invent a texture',textureUrl(999999)===null);
+ const files=new Set(Object.values(BLOCK_TEXTURES).flatMap(b=>[b.top,b.side]));
+ check('mapped files contain valid PNG signatures',[...files].every(name=>readFileSync(new URL(`../assets/textures/${name}.png`,import.meta.url)).subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

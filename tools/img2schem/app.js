@@ -1,3 +1,4 @@
+import { getTexture, preloadTextures } from '../../assets/textures.js';
 import { targetSize as fitSize } from './size.js';
     import { PALETTE } from './palette.js';
     import { quantize, flatChunks, splitFlatParts } from './convert.js';
@@ -75,23 +76,19 @@ import { targetSize as fitSize } from './size.js';
         fillAir: $('fillair').checked,
       });
 
-      // paint result from palette colors
+      // Render real block tiles. Display resolution does not change export dimensions.
       const res = $('result');
-      res.width = w;
-      res.height = h;
-      const rctx = res.getContext('2d');
-      const out = rctx.createImageData(w, h);
-      const used = new Set();
-      for (let i = 0; i < w * h; i++) {
-        const pi = indices[i];
-        const [r, g, b] = pi < 0 ? [0, 0, 0] : PALETTE[pi].rgb;
-        out.data[i * 4] = r;
-        out.data[i * 4 + 1] = g;
-        out.data[i * 4 + 2] = b;
-        out.data[i * 4 + 3] = pi < 0 ? 0 : 255;
-        if (pi >= 0) used.add(ids[i]);
+      const tile = $('textureview').checked ? Math.max(1,Math.min(8,Math.floor(1536/Math.max(w,h)))) : 1;
+      res.width = w*tile;res.height=h*tile;
+      res.dataset.blockWidth=w;res.dataset.blockHeight=h;
+      const rctx=res.getContext('2d');rctx.imageSmoothingEnabled=false;
+      for(let i=0;i<w*h;i++){
+        const pi=indices[i];if(pi<0)continue;
+        const x=(i%w)*tile,y=Math.floor(i/w)*tile;
+        const texture=$('textureview').checked?getTexture(ids[i]):null;
+        if(texture)rctx.drawImage(texture,x,y,tile,tile);
+        else{rctx.fillStyle=`rgb(${PALETTE[pi].rgb.join(',')})`;rctx.fillRect(x,y,tile,tile);}
       }
-      rctx.putImageData(out, 0, 0);
 
       const cx = Math.ceil(w / 32);
       const cz = Math.ceil(h / 32);
@@ -155,6 +152,8 @@ import { targetSize as fitSize } from './size.js';
     $('width').addEventListener('input', scheduleRender);
     $('dither').addEventListener('change', scheduleRender);
     $('fillair').addEventListener('change', scheduleRender);
+    $('textureview').addEventListener('change', scheduleRender);
+    preloadTextures(PALETTE.map(p=>p.id)).then(()=>{if(img)scheduleRender();});
     $('reset').addEventListener('click', () => {
       ++loadVersion;
       img = null;

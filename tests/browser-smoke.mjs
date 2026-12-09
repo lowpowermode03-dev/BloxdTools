@@ -43,7 +43,7 @@ try{
  const parsed=parseBloxdschem(new Uint8Array(await readFile(await download.path())));
  ok('image export is a readable schematic',parsed.name==='fixture'&&parsed.chunks.length===8);
  ok('image export preserves dimensions',JSON.stringify(parsed.size)==='[128,1,64]');
- ok('image preview matches exported size',await page.locator('#result').evaluate(c=>c.width===128&&c.height===64));
+ ok('image preview matches exported size',await page.locator('#result').evaluate(c=>Number(c.dataset.blockWidth)===128&&Number(c.dataset.blockHeight)===64));
  ok('image export contains painted blocks',parsed.chunks.some(c=>c.blocks.some(b=>b!==0)));
  for(const tool of ['','tools/coords/','tools/stack/','tools/painter/','tools/blocks/','tools/voxel/','tools/m2b/','tools/replay/','tools/monitor/']){
   await page.goto(root+'/'+tool);await page.waitForTimeout(200);
@@ -98,6 +98,18 @@ try{
  await page.locator('#file').setInputFiles({name:'broken.bloxdreplay',mimeType:'application/octet-stream',buffer:Buffer.from([0])});
  await page.waitForFunction(()=>document.querySelector('#loadState').dataset.state==='error');
  ok('replay failure clears stale data',await page.locator('#metricChunks').textContent()==='—'&&await page.locator('#btnJson').isDisabled()&&await page.locator('#btnSchem').isDisabled());
+ await page.goto(root+'/tools/blocks/');
+ await page.waitForSelector('.swatch[style*="background-image"]');
+ ok('block explorer uses texture swatches',await page.locator('.swatch[style*="background-image"]').count()>0);
+ await page.goto(root+'/tools/painter/');
+ await page.waitForFunction(()=>[...document.querySelectorAll('#pal .sw')].some(e=>e.style.backgroundImage.includes('.png')));
+ ok('painter palette uses real block textures',await page.locator('#pal .sw[style*="background-image"]').count()>0);
+ await page.goto(root+'/tools/voxel/');
+ await page.waitForFunction(()=>!!document.querySelector('#block option[data-texture]'));
+ await page.waitForSelector('.texture-chip');
+ ok('voxel block selector has texture chips',await page.locator('.texture-chip').count()>0);
+ const textureHealth=await page.evaluate(async()=>{const {BLOCK_TEXTURES}=await import('/assets/texture-manifest.js');const {textureUrl}=await import('/assets/textures.js');const urls=[...new Set(Object.keys(BLOCK_TEXTURES).flatMap(id=>[textureUrl(id),textureUrl(id,'side')]))];const results=await Promise.all(urls.map(url=>new Promise(resolve=>{const i=new Image();i.onload=()=>resolve(i.naturalWidth>0);i.onerror=()=>resolve(false);i.src=url;})));return results.every(Boolean);});
+ ok('every mapped texture decodes in browser',textureHealth);
  ok('no browser exceptions',errors.length===0);
  console.log(`\n${passed} browser checks passed`);
 }finally{await browser.close();}

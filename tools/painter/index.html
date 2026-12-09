@@ -124,7 +124,7 @@
           <h3>Block palette</h3>
           <input id="palQ" type="search" placeholder="Search blocks…">
           <div class="pal" id="pal"></div>
-          <p class="hint">Left-click paints · right-click erases · <b>B/E/F</b> switch tools · <b>[ ]</b> change layer · <b>Ctrl+Z</b> undo.</p>
+          <p class="hint">Bloxd top-face textures; unmapped blocks use a neutral swatch. Left-click paints · right-click erases · <b>B/E/F</b> switch tools · <b>[ ]</b> change layer · <b>Ctrl+Z</b> undo.</p>
         </div>
 
         <div class="panel">
@@ -159,6 +159,8 @@
   </footer>
 
   <script type="module">
+    import { getTexture, preloadTextures, swatchStyle } from "../../assets/textures.js";
+    import { paletteColor } from "../img2schem/palette.js";
     import { writeBloxdschemParts, parseBloxdschem } from '../m2b/js/bloxd.js';
     import { makeZip } from '../m2b/js/util.js';
     import { idToNameJson, m2bJson } from '../m2b/js/blockdata.js';
@@ -186,17 +188,7 @@
     const paletteIds = [...new Set([0, ...Object.values(m2bJson)])]
       .sort((a, b) => (a === 0 ? -1 : b === 0 ? 1 : nameOf(a).localeCompare(nameOf(b))));
 
-    // A few hand-picked colours so familiar blocks look right; rest derive from id
-    const COLOR = {
-      0: '#eae7de', 2: '#8a5a3b', 4: '#5da944', 5: '#e0d29a', 6: '#b5a89a', 7: '#8d8d8d',
-      8: '#3f6fd8', 9: '#3f6fd8', 11: '#e8e8e8', 12: '#cfc9a8', 13: '#9a8f7a',
-      20: '#7ec8f2', 21: '#d94f4f', 22: '#d94f4f', 28: '#8f8f8f', 30: '#c9c2b4',
-      41: '#f5d76e', 42: '#ffe680', 49: '#3b2f63', 57: '#4a4a55',
-      73: '#7f7f9a', 74: '#a02020', 82: '#a8a8b8', 89: '#6b4a2f',
-      98: '#9aa4b2', 121: '#e8e4d8', 155: '#f2f2f2', 159: '#d8d8d8',
-      162: '#d2b48c', 168: '#556b2f', 251: '#d9d9d9',
-    };
-    const colorOf = (id) => COLOR[id] ?? `hsl(${(id * 47) % 360} 55% 52%)`;
+    const colorOf = id => {const rgb=paletteColor(id);return rgb?`rgb(${rgb.join(',')})`:'#53647a';};
 
     // ---- dom ----
     const cv = document.getElementById('cv');
@@ -222,13 +214,16 @@
 
     function draw() {
       ctx.clearRect(0, 0, W * cell, D * cell);
+      ctx.imageSmoothingEnabled = false;
       const y = layer;
       for (let z = 0; z < D; z++) {
         for (let x = 0; x < W; x++) {
           const id = grid[idx(x, y, z)];
           if (id === 0) continue;
           ctx.fillStyle = colorOf(id);
-          ctx.fillRect(x * cell, z * cell, cell, cell);
+          const texture = getTexture(id);
+          if(texture) ctx.drawImage(texture,x*cell,z*cell,cell,cell);
+          else ctx.fillRect(x * cell, z * cell, cell, cell);
         }
       }
       // grid lines (skip when cells are tiny)
@@ -377,11 +372,12 @@
         (mcById.get(id) || []).some((m) => m.includes(q)));
       palEl.innerHTML = list.slice(0, 400).map((id) => `
         <button data-id="${id}" class="${id === brush ? 'on' : ''}" title="${nameOf(id)}">
-          <span class="sw" style="background:${colorOf(id)}"></span>
+          <span class="sw" style="${swatchStyle(id)}"></span>
           <span class="nm">${nameOf(id)}</span>
           <span class="id">${id}</span>
         </button>`).join('');
     }
+    preloadTextures(paletteIds).then(draw);
     palEl.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-id]');
       if (!b) return;

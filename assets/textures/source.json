@@ -1,0 +1,10 @@
+{
+  "repository": "imu31465/Bloxd-Build-Monitor",
+  "assetBundlePath": "bundles/bloxd.io/chunks/js/defaultTexturePack.js",
+  "bundleSha256": "04c40bbca3ce817eb39afb212b775f1f57935ae4248d86fe18ea81daafbc728e",
+  "sharedBundlePath": "bundles/bloxd.io/main.js",
+  "sharedBundleSha256": "9e0970ee0969032ae7ef984fdec7817db373a1fb6942a9eb8f19ee3c792dbc90",
+  "format": "Extracted PNG image payloads only. No game JavaScript included.",
+  "mappedBlocks": 159,
+  "imageFiles": 166
+}

@@ -170,3 +170,7 @@ workspace has its own layout in `tools/replay/replay.css`.
 The browser suite currently runs 53 fixture-only checks, including replay summary
 data, chunk footprint rendering, player search/details, accessible tab navigation,
 terrain/JSON exports, failed-load cleanup, and homepage tool filtering.
+
+### Block textures
+
+Block explorer and painter swatches, painter tiles, voxel faces and image-art previews use locally served Bloxd default-pack PNGs. The mapping covers 159 block IDs, including the complete image/voxel conversion palette. Unknown blocks retain neutral swatches. Image-art texture preview is display-only and can be disabled; color matching and exported block IDs are unchanged. Asset bundle hashes are recorded in `assets/textures/source.json`; no game executable code is bundled.

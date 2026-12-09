@@ -55,7 +55,7 @@
   <main class="page">
     <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#blocks"/></svg><span>INSPECT / BLOCK REFERENCE</span></div><h1> Block Explorer</h1>
     <p class="lede">Every Bloxd.io block id with its name and Minecraft equivalent —
-       the same mapping tables the Schematic Converter uses, searchable in your browser.</p>
+       searchable in your browser. Texture thumbnails are shown where available; neutral swatches mark unmapped blocks.</p>
 
     <div class="toolbar">
       <input id="q" type="search" placeholder="Search by name, id, or minecraft: block…" autofocus>
@@ -79,6 +79,7 @@
   </footer>
 
   <script type="module">
+    import { swatchStyle, textureUrl } from "../../assets/textures.js";
     import { idToNameJson, m2bJson } from '../m2b/js/blockdata.js';
 
     // Reverse index: bloxd id -> minecraft names
@@ -92,8 +93,6 @@
       .map(([id, name]) => ({ id: Number(id), name, mc: mcById.get(Number(id)) || [] }))
       .sort((a, b) => a.id - b.id);
 
-    // Deterministic per-id swatch colour (same hue for same id everywhere)
-    const hue = (id) => (id * 47) % 360;
 
     const rowsEl = document.getElementById('rows');
     const qEl = document.getElementById('q');
@@ -124,7 +123,7 @@
       rowsEl.innerHTML = shown.map((e) => `
         <tr>
           <td class="id">${e.id}</td>
-          <td class="name"><span class="swatch" style="background:hsl(${hue(e.id)} 62% 52%)"></span><b>${esc(e.name)}</b></td>
+          <td class="name"><span class="swatch" style="${swatchStyle(e.id)}" title="${textureUrl(e.id)?'Bloxd texture':'Texture unavailable'}"></span><b>${esc(e.name)}</b></td>
           <td class="mc ${e.mc.length ? '' : 'none'}">${e.mc.length ? e.mc.map((m) => 'minecraft:' + esc(m)).join('<br>') : '— no direct equivalent'}</td>
         </tr>`).join('') + (list.length > cap ? `<tr><td colspan="3" class="empty">…${list.length - cap} more — refine the search to see them.</td></tr>` : '');
     }
