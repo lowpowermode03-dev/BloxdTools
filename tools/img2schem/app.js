@@ -92,6 +92,7 @@ import { targetSize as fitSize } from './size.js';
 
       const cx = Math.ceil(w / 32);
       const cz = Math.ceil(h / 32);
+      const used = new Set(ids.filter((id) => id !== 0));
       lastResult = { w, h, ids, used: used.size };
       status(`${w}×${h} blocks · ${cx * cz} chunks · ${used.size} distinct block types`);
     }

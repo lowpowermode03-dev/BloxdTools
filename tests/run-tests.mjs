@@ -414,5 +414,17 @@ console.log('\n[12] image → schematic pipeline');
  check('mapped files contain valid PNG signatures',[...files].every(name=>readFileSync(new URL(`../assets/textures/${name}.png`,import.meta.url)).subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))));
 }
 
+// Replay video helpers: format selection and top-surface extraction.
+{
+ const {chooseVideoFormat,surfaceChunk}=await import('../tools/replay/video.js');
+ class FakeRecorder{static isTypeSupported(mime){return mime==='video/mp4;codecs=avc1.42E01E'||mime==='video/webm';}}
+ check('video exporter prefers MP4 when supported',chooseVideoFormat(FakeRecorder).extension==='mp4');
+ class WebmRecorder{static isTypeSupported(mime){return mime==='video/webm;codecs=vp9';}}
+ check('video exporter falls back to WebM',chooseVideoFormat(WebmRecorder).extension==='webm');
+ const cells=new Uint32Array(32768);cells[1*1024+2*32+3]=4;
+ const surface=surfaceChunk({x:-1,y:2,z:3},cells,1);
+ check('video surface uses highest occupied block',surface.length===1&&surface[0].x===-31&&surface[0].y===67&&surface[0].z===99&&surface[0].id===4);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

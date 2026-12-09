@@ -1,4 +1,5 @@
 import { footprint } from './footprint.js';
+import { setupVideo } from './video.js';
 
 import { makeZip } from '../m2b/js/util.js';
 
@@ -543,6 +544,7 @@ function fillTable(tableId, rows) {
 
 function renderAll() {
     updateWorkspace();
+    videoExporter.setTerrain(terrain);
     $('btnSchem').disabled = !terrain.length;
     $('btnJson').disabled = false;
 
@@ -649,7 +651,7 @@ async function loadFile(file) {
         state.dataset.state='ready';state.textContent='Recording decoded';
     } catch(err) {
         if(version!==loadVersion)return;
-        replay=null;parsed=null;terrain=[];updateWorkspace();
+        replay=null;parsed=null;terrain=[];updateWorkspace();videoExporter.setTerrain([]);
         $('btnSchem').disabled=true;$('btnJson').disabled=true;
         $('dropTitle').textContent='Could not open recording';
         $('dropSub').textContent=err.message;
@@ -716,6 +718,7 @@ $('searchRecords').addEventListener('input',filterRecords);
 new ResizeObserver(drawMap).observe($('chunkMap'));
 document.querySelectorAll('.panel').forEach(p=>{p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby','tab-'+p.id.replace('panel-',''));});
 
+const videoExporter=setupVideo({unpackChunk});
 $('btnSchem').addEventListener('click', exportSchematics);
 $('btnJson').addEventListener('click', exportJson);
 
@@ -725,7 +728,7 @@ document.querySelectorAll('.tab').forEach((btn) => {
         document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
         btn.classList.add('active');btn.setAttribute('aria-selected','true');btn.tabIndex=0;
         $(`panel-${btn.dataset.tab}`).classList.add('active');
-        const titles={terrain:'Terrain overview',players:'Player records',mesh:'Mesh records',spawners:'Recorded spawners',chests:'Loot chest records',mobs:'Mob records',blocks:'Block inventory',json:'Decoded replay'};
+        const titles={terrain:'Terrain overview',video:'Replay video',players:'Player records',mesh:'Mesh records',spawners:'Recorded spawners',chests:'Loot chest records',mobs:'Mob records',blocks:'Block inventory',json:'Decoded replay'};
         $('viewTitle').textContent=titles[btn.dataset.tab];filterRecords();drawMap();
     });
 });

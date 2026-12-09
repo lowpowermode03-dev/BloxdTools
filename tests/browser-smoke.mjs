@@ -82,6 +82,15 @@ try{
  ok('replay map shows real chunk bounds',await page.locator('#mapBounds').textContent()==='1 × 1 chunk footprint'&&!await page.locator('#mapEmpty').isVisible());
  const [replayDownload]=await Promise.all([page.waitForEvent('download'),page.locator('#btnSchem').click()]);
  ok('replay terrain export preserved',replayDownload.suggestedFilename()==='fixture_schematics.zip');
+ await page.locator('#tab-video').click();
+ await page.waitForFunction(()=>!document.querySelector('#videoExport').disabled);
+ ok('replay video preview prepares terrain',await page.locator('#videoStatus').textContent().then(t=>t.includes('surface tiles')));
+ await page.evaluate(()=>{for(const [id,value] of [['videoDuration','4'],['videoResolution','640']]){const el=document.getElementById(id);el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));}});
+ await page.locator('#videoExport').click();
+ await page.waitForFunction(()=>{const el=document.querySelector('#videoDownload');return el&&!el.hidden;},null,{timeout:60000});
+ ok('replay video records to a file',/Video ready/.test(await page.locator('#videoStatus').textContent()));
+ const [videoDownload]=await Promise.all([page.waitForEvent('download'),page.locator('#videoDownload').click()]);
+ ok('replay video export downloads MP4 or WebM',/replay-terrain-flyover\.(mp4|webm)$/.test(videoDownload.suggestedFilename()));
  await page.locator('#tab-players').click();
  ok('replay section navigation',await page.locator('#panel-players').isVisible()&&await page.locator('#viewTitle').textContent()==='Player records');
  await page.locator('#searchRecords').fill('Fixture player');
