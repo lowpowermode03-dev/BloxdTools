@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Shader Studio · BloxdTools</title>
+  <meta name="description" content="Build a Bloxd.io shader pack without writing code. Choose colours, glow, shadows, fog, water and plant motion, preview it live, then download a ready-to-load shader pack zip for apiVersion 5.">
+  <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="studio.css">
+</head>
+<body class="studio-app">
+  <header class="topbar">
+    <a class="brand" href="../../"><img src="../../assets/logo.svg" width="32" height="32" alt="">BloxdTools <span class="crumb">Shader Studio</span></a>
+    <nav><a href="../../">All tools</a><a href="../replay/">Replay</a><a href="../monitor/">Build monitor</a><span class="local-badge"><i></i> LOCAL PROCESSING</span></nav>
+  </header>
+
+  <main class="studio-shell">
+    <div class="studio-intro">
+      <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#painter"/></svg><span>CREATE / SHADER PACK</span></div>
+      <h1>Shader Studio</h1>
+      <p class="lede">Turn sliders and colour pickers into a real Bloxd shader pack — no WGSL, no code editor. Adjust the look, watch the preview, then download a <code>.zip</code> ready for <b>Settings → Shader Pack</b>.</p>
+    </div>
+
+    <div class="studio-top">
+      <section class="card preview-card" aria-labelledby="previewTitle">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow">LIVE PREVIEW</span>
+            <h2 id="previewTitle">Your island</h2>
+          </div>
+          <label class="compare-toggle">
+            <input type="checkbox" id="compare">
+            <span>Compare</span>
+          </label>
+        </div>
+        <div class="preview-stage">
+          <canvas id="previewCanvas" width="720" height="420" aria-label="Approximate preview of the shader on a small island"></canvas>
+          <p class="preview-note">Approximation, rendered on your device. Bloxd applies the pack in WebGPU.</p>
+        </div>
+        <div class="preview-foot">
+          <div id="hookList" class="hook-list" aria-live="polite"></div>
+          <div id="packInfo" class="pack-info">—</div>
+        </div>
+      </section>
+
+      <aside class="studio-side">
+        <section class="card" aria-labelledby="presetTitle">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">START FROM</span>
+              <h2 id="presetTitle">Presets</h2>
+            </div>
+            <button type="button" class="btn ghost small" id="shuffle">Surprise me</button>
+          </div>
+          <div class="preset-list" id="presetList" role="group" aria-label="Shader presets"></div>
+          <button type="button" class="btn ghost small full" id="reset">Reset to vanilla</button>
+        </section>
+
+        <section class="card" aria-labelledby="packTitle">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">MANIFEST</span>
+              <h2 id="packTitle">Pack details</h2>
+            </div>
+          </div>
+          <div class="field">
+            <label for="packName">Pack name</label>
+            <input id="packName" type="text" maxlength="64" autocomplete="off" spellcheck="false" value="My Bloxd shader">
+          </div>
+          <div class="field">
+            <label for="packAuthor">Author <span class="opt">optional</span></label>
+            <input id="packAuthor" type="text" maxlength="48" autocomplete="off" spellcheck="false" placeholder="Your Bloxd name">
+          </div>
+          <button type="button" class="btn" id="downloadZip">Download pack .zip <span>↗</span></button>
+          <div class="side-actions">
+            <button type="button" class="btn ghost small" id="downloadRecipe">Save recipe</button>
+            <button type="button" class="btn ghost small" id="importRecipe">Load recipe</button>
+            <input type="file" id="recipeFile" accept=".json,application/json" hidden>
+          </div>
+          <p class="status" id="status" role="status" aria-live="polite">Ready — the zip holds pack.json and your WGSL passes.</p>
+        </section>
+      </aside>
+    </div>
+
+    <section class="controls-wrap" aria-labelledby="controlsTitle">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">CONTROLS</span>
+          <h2 id="controlsTitle">Look and feel</h2>
+        </div>
+        <p class="section-note">Every control maps to a line of the generated shader.</p>
+      </div>
+      <div id="warnings" class="warnings" aria-live="polite"></div>
+      <div id="controls" class="controls"></div>
+    </section>
+
+    <section class="card code-card" aria-labelledby="codeTitle">
+      <div class="code-head">
+        <div>
+          <span class="eyebrow">OUTPUT</span>
+          <h2 id="codeTitle">Generated WGSL</h2>
+        </div>
+        <div class="code-actions">
+          <button type="button" class="btn ghost small" id="copyCode">Copy file</button>
+          <button type="button" class="btn ghost small" id="downloadFile">Download file</button>
+        </div>
+      </div>
+      <div class="code-tabs" id="codeTabs" role="tablist" aria-label="Pack files"></div>
+      <pre class="code-out" id="codeOut" tabindex="0" aria-label="Generated shader code"></pre>
+      <div class="code-foot">
+        <p>Only the hooks you change are written, each starting from <code>bloxdDefault…</code>. Movement hooks sit inside <code>#ifndef BLOXD_STRICT</code>, so strict games still load the pack.</p>
+        <p>Load it in Bloxd: <b>Settings → Shader Pack → Choose .zip</b>, then join a game. Chrome or Edge on a computer needs WebGPU.</p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

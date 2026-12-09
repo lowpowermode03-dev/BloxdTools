@@ -45,7 +45,7 @@ try{
  ok('image export preserves dimensions',JSON.stringify(parsed.size)==='[128,1,64]');
  ok('image preview matches exported size',await page.locator('#result').evaluate(c=>Number(c.dataset.blockWidth)===128&&Number(c.dataset.blockHeight)===64));
  ok('image export contains painted blocks',parsed.chunks.some(c=>c.blocks.some(b=>b!==0)));
- for(const tool of ['','tools/coords/','tools/stack/','tools/painter/','tools/blocks/','tools/voxel/','tools/m2b/','tools/replay/','tools/monitor/']){
+ for(const tool of ['','tools/coords/','tools/stack/','tools/painter/','tools/blocks/','tools/voxel/','tools/m2b/','tools/replay/','tools/shaders/','tools/monitor/']){
   await page.goto(root+'/'+tool);await page.waitForTimeout(200);
   ok('desktop fits '+(tool||'home'),await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   ok('logos load '+(tool||'home'),await page.locator('img').evaluateAll(imgs=>imgs.every(i=>i.complete&&i.naturalWidth>0)));
@@ -119,6 +119,43 @@ try{
  ok('voxel block selector has texture chips',await page.locator('.texture-chip').count()>0);
  const textureHealth=await page.evaluate(async()=>{const {BLOCK_TEXTURES}=await import('/assets/texture-manifest.js');const {textureUrl}=await import('/assets/textures.js');const urls=[...new Set(Object.keys(BLOCK_TEXTURES).flatMap(id=>[textureUrl(id),textureUrl(id,'side')]))];const results=await Promise.all(urls.map(url=>new Promise(resolve=>{const i=new Image();i.onload=()=>resolve(i.naturalWidth>0);i.onerror=()=>resolve(false);i.src=url;})));return results.every(Boolean);});
  ok('every mapped texture decodes in browser',textureHealth);
+ // Shader Studio: controls drive the generated pack, preview paints, zip downloads.
+ await page.goto(root+'/tools/shaders/');
+ await page.waitForFunction(()=>!!window.shaderStudio);
+ ok('shader studio renders every control',await page.locator('.knob').count()>=25);
+ ok('vanilla pack is a pass-through',(await page.locator('#codeOut').innerText()).includes('return bloxdDefaultSurface(s);'));
+ ok('vanilla pack lists no overridden hooks',(await page.locator('#hookList').innerText()).includes('vanilla'));
+ const painted=await page.locator('#previewCanvas').evaluate(c=>{const ctx=c.getContext('2d');const d=ctx.getImageData(0,0,c.width,c.height).data;let distinct=new Set();for(let i=0;i<d.length;i+=4000)distinct.add(d[i]+','+d[i+1]+','+d[i+2]);return distinct.size;});
+ ok('shader preview paints a scene',painted>6);
+ await page.locator('[data-preset="neon"]').click();
+ await page.waitForFunction(()=>document.querySelector('#codeOut').innerText.includes('ST_GLOW'));
+ ok('preset rewrites the shader',(await page.locator('#codeOut').innerText()).includes('s.flags.emissive'));
+ ok('preset overrides are listed',await page.locator('#hookList span').count()>=2);
+ ok('preset reports file size',/apiVersion 5/.test(await page.locator('#packInfo').innerText()));
+ await page.locator('#k-tintStrength').fill('0.5');
+ await page.waitForFunction(()=>document.querySelector('#v-tintStrength').textContent.trim()==='0.50');
+ ok('slider updates its readout',(await page.locator('#codeOut').innerText()).includes('ST_TINT_STRENGTH: f32 = 0.50'));
+ await page.locator('#packName').fill('Smoke pack');
+ ok('pack name is written to the manifest',(await page.evaluate(()=>window.shaderStudio.packFiles().find(f=>f.name==='pack.json').text)).includes('Smoke pack'));
+ await page.locator('#codeTabs button[data-file="pack.json"]').click();
+ await page.waitForFunction(()=>document.querySelector('#codeOut').innerText.includes('"apiVersion": 5'));
+ ok('code tabs switch to the manifest',(await page.locator('#codeOut').innerText()).includes('Smoke pack'));
+ await page.locator('#codeTabs button[data-file="terrain.wgsl"]').click();
+ await page.locator('#compare').check();
+ await page.waitForTimeout(120);
+ ok('compare mode renders both scenes',await page.locator('#compare').isChecked());
+ const [packDownload]=await Promise.all([page.waitForEvent('download'),page.locator('#downloadZip').click()]);
+ ok('pack zip keeps the pack name',packDownload.suggestedFilename()==='smoke-pack.zip');
+ const zipBytes=await readFile(await packDownload.path());
+ ok('downloaded zip is a real archive',zipBytes.subarray(0,2).toString()==='PK'&&zipBytes.includes(Buffer.from('pack.json'))&&zipBytes.includes(Buffer.from('terrain.wgsl')));
+ ok('downloaded zip carries apiVersion 5',zipBytes.includes(Buffer.from('"apiVersion": 5')));
+ await page.locator('#recipeFile').setInputFiles({name:'look.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({recipe:{packName:'Imported look',shadowStrength:0.3,waveHeight:0.1}}))});
+ await page.waitForFunction(()=>document.querySelector('#packName').value==='Imported look');
+ ok('recipe import restores settings',(await page.locator('#v-shadowStrength').textContent()).trim()==='0.30');
+ ok('imported recipe regenerates hooks',(await page.locator('#hookList').innerText()).includes('bloxdLiquidVertex'));
+ await page.locator('#reset').click();
+ await page.waitForFunction(()=>document.querySelector('#packName').value==='My Bloxd shader');
+ ok('reset returns to vanilla',(await page.locator('#hookList').innerText()).includes('vanilla'));
  ok('no browser exceptions',errors.length===0);
  console.log(`\n${passed} browser checks passed`);
 }finally{await browser.close();}

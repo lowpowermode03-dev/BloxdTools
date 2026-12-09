@@ -3,8 +3,9 @@
 **BloxdTools** is a free, browser-based toolbox for [Bloxd.io](https://bloxd.io) creators —
 a small suite of tools that each run entirely in your browser: a **Schematic Converter**
 (Minecraft ⇄ Bloxd), a **Bloxd Replay Extractor**, a **Map Painter** and a **Block
-Explorer**, plus coordinate and material calculators, an **Image → Schematic** converter
-and a **3D Voxel Studio**. Build tools are client-side: no uploads or build step. Update notifications use a private server endpoint.
+Explorer**, plus coordinate and material calculators, an **Image → Schematic** converter,
+a **3D Voxel Studio** and a no-code **Shader Studio**. Build tools are client-side: no
+uploads or build step. Update notifications use a private server endpoint.
 
 ## Tools
 
@@ -75,6 +76,26 @@ A layer-based 32 × 32 × 32 block builder with an orthographic orbit camera, zo
 undo/redo, local browser autosave, and `.bloxdschem` download. Layers above the
 active editing layer are hidden. The palette is shared with the image converter.
 
+### Shader Studio — `tools/shaders/`
+
+Build a Bloxd shader pack without writing WGSL. Colour pickers and sliders drive a
+recipe — brightness and saturation, per-material tints for leaves, soil, sand and
+stone, extra glow and pulsing, sun shadows and light shafts, fog colour, water tint
+and waves, plant sway — and the studio writes the API v5 hooks for you.
+
+- **Presets** (Golden hour, Neon world, Crystal water, Dreamy, Desert heat) plus
+  *Surprise me*, and recipe JSON export/import for sharing a look.
+- **Live preview** of a small island rendered with the same maths, with a
+  *Compare* split against vanilla.
+- **Generated WGSL** per file, copyable or downloadable, always starting from
+  `bloxdDefaultSurface`/`bloxdDefaultLight`, never building engine structs by hand,
+  and keeping vertex hooks inside `#ifndef BLOXD_STRICT`.
+- **Download pack .zip** with `pack.json` (`apiVersion: 5`) and one file per pass,
+  ready for Settings → Graphics → Shader Pack.
+
+The generator (`generator.js`) is pure and covered by the Node suite: it only emits
+the hooks a recipe changes and checks that every constant it references exists.
+
 ### Calculators — `tools/coords/` and `tools/stack/`
 
 Compare positions, measure distances, and find chunk coordinates. Estimate blocks,
@@ -91,7 +112,7 @@ npm ci
 npm test
 ```
 
-The suite runs **123 checks** over golden fixture data kept in `tests/fixtures/`
+The suite runs **174 checks** over golden fixture data kept in `tests/fixtures/`
 (parsing, rewriting, codecs, byte-parity, chunk splitting, round-trips, block mappings,
 schematic writing and ZIP output).
 
@@ -104,6 +125,7 @@ tools/m2b/               ← Schematic Converter (ES modules, no build)
 tools/replay/            ← Bloxd Replay Extractor (decoder + viewer)
 tools/painter/           ← Map Painter (layer editor)
 tools/blocks/            ← Block Explorer (mapping tables UI)
+tools/shaders/           ← Shader Studio (recipe model, WGSL generator, preview)
 tests/                   ← fixture data + test runner
 .github/workflows/       ← CI: tests, then GitHub Pages deploy
 ```
@@ -164,12 +186,14 @@ are tracked in the repository. The normal test suite uses `npm ci && npm test`.
 `assets/workspace.css` defines the shared dark graphite workspace styling.
 `assets/logo.svg` is a path-defined BT monogram; `assets/icons.svg` contains the
 matching line-icon symbols. These are editable vector assets, not raster images
-or image-generator output. The homepage uses `assets/landing.css` and the replay
-workspace has its own layout in `tools/replay/replay.css`.
+or image-generator output. The homepage uses `assets/landing.css`, the replay
+workspace has its own layout in `tools/replay/replay.css`, and Shader Studio's
+layout lives in `tools/shaders/studio.css`.
 
-The browser suite currently runs 53 fixture-only checks, including replay summary
+The browser suite currently runs 80 fixture-only checks, including replay summary
 data, chunk footprint rendering, player search/details, accessible tab navigation,
-terrain/JSON exports, failed-load cleanup, and homepage tool filtering.
+terrain/JSON exports, failed-load cleanup, homepage tool filtering, and Shader
+Studio presets, recipe import and pack download.
 
 ### Block textures
 

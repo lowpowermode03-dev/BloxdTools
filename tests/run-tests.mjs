@@ -426,5 +426,80 @@ console.log('\n[12] image → schematic pipeline');
  check('video surface uses highest occupied block',surface.length===1&&surface[0].x===-31&&surface[0].y===67&&surface[0].z===99&&surface[0].id===4);
 }
 
+// Shader Studio: recipe sanitising, WGSL generation and pack packaging.
+{
+  const {sanitizeRecipe,applyPreset,PRESETS,DEFAULT_RECIPE,KNOBS,hexToRgb,recipeToJson,recipeFromJson,changedKnobs}=await import('../tools/shaders/model.js');
+  const {packFiles,packZip,zipFileName,f32,manifest,terrainFile,liquidFile,modelFile}=await import('../tools/shaders/generator.js');
+
+  const allPresets=[...PRESETS.map(p=>applyPreset(p)),sanitizeRecipe({...DEFAULT_RECIPE,waveHeight:0.2,plantSway:0.08,waterStrength:0.4,glowStrength:2,pulseAmount:0.6,shadowStrength:0.5,shaftStrength:0.5,fogTintStrength:0.5,sunTintStrength:0.5})];
+  const files=allPresets.flatMap(r=>packFiles(r));
+  const wgsl=files.filter(f=>f.name.endsWith('.wgsl')).map(f=>f.text);
+
+  check('shader manifest declares apiVersion 5',JSON.parse(manifest(DEFAULT_RECIPE)).apiVersion===5);
+  check('shader manifest carries name and author',(()=>{const m=JSON.parse(manifest({...DEFAULT_RECIPE,packName:'Aurora',author:'Nova'}));return m.name==='Aurora'&&m.author==='Nova';})());
+  check('shader manifest omits an empty author',!('author' in JSON.parse(manifest({...DEFAULT_RECIPE,author:''}))));
+  check('shader name strips markup and newlines',(()=>{const r=sanitizeRecipe({...DEFAULT_RECIPE,packName:'<b>x</b>\nname'});return !/[<>\n]/.test(r.packName)&&r.packName.includes('x');})());
+  check('shader numbers clamp to their slider range',(()=>{const r=sanitizeRecipe({brightness:99,saturation:-5,waveHeight:'abc'});return r.brightness===1.6&&r.saturation===0&&r.waveHeight===0;})());
+  check('shader colours reject junk hex',sanitizeRecipe({tintColour:'nope'}).tintColour==='#ffffff'&&sanitizeRecipe({tintColour:'#ABC'}).tintColour==='#aabbcc');
+  check('shader colours convert to linear-ish rgb triplets',hexToRgb('#ff8000').map(v=>Math.round(v*255)).join()==='255,128,0');
+
+  check('every pack starts with pack.json',allPresets.every(r=>packFiles(r)[0].name==='pack.json'));
+  check('every pack has at least one .wgsl file',allPresets.every(r=>packFiles(r).some(f=>f.name.endsWith('.wgsl'))));
+  check('vanilla pack overrides no behaviour',(()=>{const f=packFiles(DEFAULT_RECIPE);const w=f.find(x=>x.name==='terrain.wgsl').text;return f.length===2&&w.includes('return bloxdDefaultSurface(s);')&&!w.includes('bloxdTerrainLight');})());
+  check('generated shaders never build engine structs by hand',wgsl.every(t=>!/Bloxd(Surface|Light|Vertex)\s*\(/.test(t)));
+  check('generated shaders start from the default helpers',wgsl.every(t=>!/fn bloxd(Terrain|Liquid|Model)(Surface|Light)/.test(t)||/bloxdDefault(Surface|Light)\(/.test(t)));
+  check('generated shaders avoid bindings and samplers',wgsl.every(t=>!t.includes('@group')&&!t.includes('@binding')&&!t.includes('textureSample')));
+  check('colour hooks are not hidden behind strict guards',wgsl.every(t=>{
+    const i=t.indexOf('fn bloxdTerrainSurface');
+    if(i<0)return true;
+    const before=t.slice(0,i);
+    const open=before.lastIndexOf('#ifndef BLOXD_STRICT'),close=before.lastIndexOf('#endif');
+    return open<0||open<close;
+  }));
+  check('every conditional block is closed',wgsl.every(t=>(t.match(/#(ifdef|ifndef)/g)||[]).length===(t.match(/#endif/g)||[]).length));
+  check('vertex hooks stay inside BLOXD_STRICT guards',wgsl.every(t=>[...t.matchAll(/fn bloxd(Terrain|Liquid|Model)Vertex/g)].every(m=>{
+    const before=t.slice(0,m.index);
+    return before.lastIndexOf('#ifndef BLOXD_STRICT')>before.lastIndexOf('#endif');
+  })));
+  check('braces balance in every generated pass',wgsl.every(t=>{const o=(t.match(/{/g)||[]).length,c=(t.match(/}/g)||[]).length;return o===c;}));
+  check('float literals always carry a decimal point',[-0.001,0,0.5,1,72,3.14159].every(n=>/^-?\d+\.\d+$/.test(f32(n))));
+  check('strict guards wrap liquid waves only when waves exist',(()=>{const withWaves=liquidFile({...DEFAULT_RECIPE,waveHeight:0.1});const tintOnly=liquidFile({...DEFAULT_RECIPE,waterStrength:0.5});return withWaves.includes('#ifndef BLOXD_STRICT')&&!tintOnly.includes('bloxdLiquidVertex');})());
+  check('model sway respects the strict guard',(()=>{const m=modelFile({...DEFAULT_RECIPE,plantSway:0.05});return m.includes('#ifndef BLOXD_STRICT')&&m.includes('fn bloxdModelVertex')&&m.indexOf('#ifndef BLOXD_STRICT')<m.indexOf('fn bloxdModelVertex');})());
+  check('no model pass is written without plant sway',modelFile({...DEFAULT_RECIPE,plantSway:0})===null);
+  check('glow uses the emissive flag, not block names',(()=>{const t=terrainFile({...DEFAULT_RECIPE,glowStrength:1.5});return t.includes('s.flags.emissive')&&!t.includes('bloxdTextureId');})());
+  check('material tints branch on v5 flags',(()=>{const t=terrainFile({...DEFAULT_RECIPE,vegetationStrength:0.5,sandStrength:0.4});return t.includes('s.flags.vegetation')&&t.includes('s.flags.sand')&&!t.includes('s.flags.dirt');})());
+  check('shadow strength dims sky light, not the finished colour',(()=>{const t=terrainFile({...DEFAULT_RECIPE,shadowStrength:0.4});return t.includes('incoming.skyLight')&&t.includes('bloxdShadow()')&&!t.includes('out.colour *= ST_SHADOW');})());
+  check('light hooks finish through bloxdDefaultLight',(()=>{const t=terrainFile({...DEFAULT_RECIPE,shadowStrength:0.4});return t.includes('bloxdDefaultLight(surface, incoming)');})());
+  check('light hooks copy their input before editing it',(()=>{const t=terrainFile({...DEFAULT_RECIPE,shadowStrength:0.4});return t.includes('var incoming = light;');})());
+  check('every constant used is declared',wgsl.every(t=>{
+    const declared=new Set([...t.matchAll(/^const (ST_[A-Z_]+):/gm)].map(m=>m[1]));
+    const used=new Set([...t.matchAll(/ST_[A-Z_]+/g)].map(m=>m[0]));
+    return [...used].every(name=>declared.has(name));
+  }));
+  check('no constant is declared twice',wgsl.every(t=>{const names=[...t.matchAll(/^const (ST_[A-Z_]+):/gm)].map(m=>m[1]);return names.length===new Set(names).size;}));
+  check('recipe JSON round trips',(()=>{const r=applyPreset('crystal');const back=recipeFromJson(recipeToJson(r));return JSON.stringify(back)===JSON.stringify(sanitizeRecipe(r));})());
+  check('recipe JSON accepts a bare recipe object',recipeFromJson(JSON.stringify(DEFAULT_RECIPE)).packName===DEFAULT_RECIPE.packName);
+  check('recipe JSON rejects unrelated files',(()=>{try{recipeFromJson('{"hello":1}');return false;}catch{return true;}})());
+  check('recipe JSON rejects broken JSON',(()=>{try{recipeFromJson('{oops');return false;}catch{return true;}})());
+  check('changed knob list is empty for vanilla',changedKnobs(DEFAULT_RECIPE).length===0);
+  check('presets all differ from vanilla',PRESETS.filter(p=>p.id!=='vanilla').every(p=>changedKnobs(applyPreset(p)).length>2));
+  check('presets keep the pack name and author',(()=>{const base={...DEFAULT_RECIPE,packName:'Keep',author:'Me'};const r=applyPreset('neon',base);return r.packName==='Keep'&&r.author==='Me';})());
+  check('every preset value stays inside its knob range',PRESETS.every(p=>Object.entries(p.values).every(([id,v])=>{const k=KNOBS.find(x=>x.id===id);return k&&(k.type==='colour'?/^#[0-9a-f]{6}$/.test(v):v>=k.min&&v<=k.max);})));
+  check('pack size stays inside Bloxd limits',allPresets.every(r=>{const f=packFiles(r);const bytes=f.reduce((n,x)=>n+new TextEncoder().encode(x.text).length,0);return f.length<=256&&bytes<=256*1024;}));
+  check('zip file names are slugs',zipFileName({...DEFAULT_RECIPE,packName:'Golden  Hour!!'})==='golden-hour.zip');
+  check('zip file names fall back for unsymboled packs',zipFileName({...DEFAULT_RECIPE,packName:'★★★'})==='bloxd-shader.zip');
+
+  const zip=new Uint8Array(await packZip(applyPreset('golden')).arrayBuffer());
+  const names=['pack.json','terrain.wgsl'];
+  check('pack zip has a local file header',zip[0]===0x50&&zip[1]===0x4b&&zip[2]===3&&zip[3]===4);
+  const eocdOffset=zip.length-22;
+  check('pack zip ends with a central directory',zip[eocdOffset]===0x50&&zip[eocdOffset+1]===0x4b&&zip[eocdOffset+2]===5&&zip[eocdOffset+3]===6);
+  const count=zip[eocdOffset+10]|(zip[eocdOffset+11]<<8);
+  check('pack zip lists its entries',count===2);
+  check('pack zip stores both pack files',names.every(n=>new TextDecoder().decode(zip).includes(n)));
+  const text=new TextDecoder().decode(zip);
+  check('pack zip carries the manifest name',text.includes('"apiVersion": 5')&&text.includes('My Bloxd shader'));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
