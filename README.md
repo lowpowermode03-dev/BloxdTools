@@ -136,3 +136,21 @@ not needed for the visitor-triggered monitor. Do not run both notification paths
 
 All existing tools remain client-side. Discord notifications are the exception
 and require the private server endpoint plus durable state.
+
+## UI regression checks
+
+The optional `tests/browser-smoke.mjs` exercises file selection, invalid-image
+feedback, image conversion and schematic download, custom-select keyboard input,
+code browsing/search, and desktop/mobile layouts using only generated fixtures.
+All GitHub report/code and notification requests are mocked.
+
+Start a static server on port 8080, install `playwright` and
+`@sparticuz/chromium` in a temporary directory, then run:
+
+```bash
+BROWSER_TOOLS_PATH=/path/to/temp-directory node tests/browser-smoke.mjs
+```
+
+The host needs Chromium's shared libraries (or the matching libraries supplied
+with the Chromium package on `LD_LIBRARY_PATH`). No browser binaries or screenshots
+are tracked in the repository. The normal test suite uses `npm ci && npm test`.

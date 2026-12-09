@@ -94,10 +94,10 @@ export function quantize(rgba, w, h, opts = {}) {
       const er = r - pr;
       const eg = g - pg;
       const eb = b - pb;
-      spread(i + 1, er * 7 / 16, eg * 7 / 16, eb * 7 / 16);
+      if (x + 1 < w) spread(i + 1, er * 7 / 16, eg * 7 / 16, eb * 7 / 16);
       if (x > 0) spread(i + w - 1, er * 3 / 16, eg * 3 / 16, eb * 3 / 16);
       spread(i + w, er * 5 / 16, eg * 5 / 16, eb * 5 / 16);
-      spread(i + w + 1, er / 16, eg / 16, eb / 16);
+      if (x + 1 < w) spread(i + w + 1, er / 16, eg / 16, eb / 16);
     }
   }
   return { indices, ids };

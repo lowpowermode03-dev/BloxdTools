@@ -378,5 +378,19 @@ console.log('\n[12] image → schematic pipeline');
   await handler({method:'POST',headers:{origin:'https://untrusted.invalid'}},res);check('monitor endpoint rejects foreign origin',res.code===403);
 }
 
+// [15] Image sizing and narrow-wall regressions.
+{
+  const {targetSize}=await import('../tools/img2schem/size.js');
+  const {compute}=await import('../tools/stack/calc.js');
+  check('image landscape size',deepEq(targetSize(2000,1000,128),{w:128,h:64}));
+  check('image portrait bounded',deepEq(targetSize(1,100000,448),{w:1,h:448}));
+  check('image panoramic bounded',deepEq(targetSize(100000,1,448),{w:448,h:1}));
+  check('image small can upscale',deepEq(targetSize(16,16,128),{w:128,h:128}));
+  let bad=false;try{targetSize(0,3);}catch{bad=true;}check('image invalid dimensions rejected',bad);
+  check('walls single column',compute(1,1,5,'walls').count===5);
+  check('walls narrow strip',compute(1,5,3,'walls').count===15);
+  check('calculator invalid dimensions',compute(-1,2,3,'solid')===null);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

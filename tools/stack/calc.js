@@ -14,6 +14,7 @@ export const CHEST_STACKS = 27;
  *  - floor: a single W×L layer (height ignored)
  */
 export function compute(w, l, h, mode) {
+  if (![w,l,h].every(n => Number.isSafeInteger(n) && n >= 1 && n <= 1024)) return null;
   const total = w * l * h;
   let count;
   switch (mode) {
@@ -28,7 +29,7 @@ export function compute(w, l, h, mode) {
     }
     case 'walls': {
       if (w < 1 || l < 1 || h < 1) return null;
-      const perimeter = 2 * (w + l) - 4; // 4 corners counted once
+      const perimeter = w * l - Math.max(0, w - 2) * Math.max(0, l - 2); // 4 corners counted once
       count = perimeter * h;
       break;
     }
