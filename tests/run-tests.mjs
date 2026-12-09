@@ -392,5 +392,15 @@ console.log('\n[12] image → schematic pipeline');
   check('calculator invalid dimensions',compute(-1,2,3,'solid')===null);
 }
 
+// [16] Replay footprint fixtures: negative coordinates and vertical chunk columns.
+{
+  const {footprint}=await import('../tools/replay/footprint.js');
+  check('empty footprint',footprint([])===null);
+  const f=footprint([{x:-2,y:0,z:4},{x:-2,y:3,z:4},{x:1,y:0,z:-1}]);
+  check('footprint deduplicates vertical columns',f.columns.length===2);
+  check('footprint keeps highest layer',f.columns.find(c=>c.x===-2).y===3);
+  check('footprint covers negative coordinates',f.minX===-2&&f.maxX===1&&f.minZ===-1&&f.maxZ===4);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

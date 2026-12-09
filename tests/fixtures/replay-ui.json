@@ -1,0 +1,9 @@
+{
+  "meta": {"gameNameWithVariation":"Fixture world", "recordedAt":"Fixture timestamp"},
+  "initialChunks": [{"chunkPos":[-1,0,2],"rle":[128,128,2,1],"sharedBlockData":"[]"}],
+  "ticks": [{"structuralEvents":[],"entities":{"fixture-player":[
+    {"i":0,"v":{"EV_fixture":{"x":"Player"}}},
+    {"i":1,"v":{"EV_fixture":{"x":"Fixture player"}}},
+    {"i":2,"v":{"EV_fixture":{"x":[2,3,4]}}}
+  ]}}]
+}

@@ -29,7 +29,10 @@ Behaviour notes:
 
 ### 🎬 Bloxd Replay Extractor — `tools/replay/`
 
-An in-browser decoder and viewer for `.bloxdreplay` recordings (version 9). Tabs for:
+An in-browser decoder and viewer for `.bloxdreplay` recordings (version 9).
+The workspace has keyboard-accessible sidebar sections, a recorded-chunk footprint
+map, real recording counters, searchable record tables, and clear load/error states.
+Sections include:
 
 - **Terrain** — rebuild the recorded world (chunk adds/removes and every block edit in
   tick order) and export it as `.bloxdschem` parts in a `.zip`, with air-gap padding so
@@ -83,11 +86,12 @@ stacks, inventories, and chests for solid boxes, hollow shells, walls, or platfo
 # serve the site locally
 python3 -m http.server 8000
 
-# run the test-suite
-node tests/run-tests.mjs          # or: npm test
+# install server/test dependencies and run the test-suite
+npm ci
+npm test
 ```
 
-The suite runs **41 checks** over golden fixture data kept in `tests/fixtures/`
+The suite runs **123 checks** over golden fixture data kept in `tests/fixtures/`
 (parsing, rewriting, codecs, byte-parity, chunk splitting, round-trips, block mappings,
 schematic writing and ZIP output).
 
@@ -154,3 +158,15 @@ BROWSER_TOOLS_PATH=/path/to/temp-directory node tests/browser-smoke.mjs
 The host needs Chromium's shared libraries (or the matching libraries supplied
 with the Chromium package on `LD_LIBRARY_PATH`). No browser binaries or screenshots
 are tracked in the repository. The normal test suite uses `npm ci && npm test`.
+
+## Visual system
+
+`assets/workspace.css` defines the shared dark graphite workspace styling.
+`assets/logo.svg` is a path-defined BT monogram; `assets/icons.svg` contains the
+matching line-icon symbols. These are editable vector assets, not raster images
+or image-generator output. The homepage uses `assets/landing.css` and the replay
+workspace has its own layout in `tools/replay/replay.css`.
+
+The browser suite currently runs 53 fixture-only checks, including replay summary
+data, chunk footprint rendering, player search/details, accessible tab navigation,
+terrain/JSON exports, failed-load cleanup, and homepage tool filtering.

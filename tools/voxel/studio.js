@@ -25,7 +25,7 @@ function draw(){
  ctx.clearRect(0,0,r.width,r.height);
  // Floor and layer guide sit behind the visible blocks.
  for(let i=0;i<=SIZE;i++)for(const pts of [[[i,layer,0],[i,layer,SIZE]],[[0,layer,i],[SIZE,layer,i]]]){
- ctx.beginPath();pts.forEach((p,j)=>{const q=point(p);ctx[j?'lineTo':'moveTo'](q.sx,q.sy);});ctx.strokeStyle=i%8?'#d6d1c5':'#b5afa1';ctx.stroke();}
+ ctx.beginPath();pts.forEach((p,j)=>{const q=point(p);ctx[j?'lineTo':'moveTo'](q.sx,q.sy);});ctx.strokeStyle=i%8?'#26364b':'#3e566e';ctx.stroke();}
  const polygons=[];
  for(const [key,id] of world.cells){const p=key.split(',').map(Number);if(p[1]>layer)continue;
  for(const f of faces){if(rotateDir(cam,f.n)[2]<=0)continue;

@@ -64,6 +64,40 @@ try{
  ok('source search selects result',await page.locator('#source').evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)==='fixture ='));
  await page.locator('#line').fill('2.8');await page.locator('#jump').click();
  ok('line jump rounds safely',await page.locator('#source').evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)==='const fixture = 42;'));
+ // Homepage category filters and search are real, not decorative controls.
+ await page.goto(root+'/');
+ await page.locator('[data-filter="plan"]').click();
+ ok('homepage category filter',await page.locator('.tool-card:visible').count()===2);
+ await page.locator('[data-filter="all"]').click();await page.locator('#tool-search').fill('replay');
+ ok('homepage tool search',await page.locator('.tool-card:visible').count()===1);
+ await page.locator('#tool-search').fill('no-matching-fixture');
+ ok('homepage empty search state',await page.locator('#no-tools').isVisible());
+ // Stub only the decoder boundary; exercise the real replay UI, reconstruction and exporters.
+ const replayFixture=JSON.parse(await readFile(new URL('./fixtures/replay-ui.json',import.meta.url),'utf8'));
+ await page.route('**/tools/replay/decoder.js',r=>r.fulfill({contentType:'application/javascript',body:`window.ReplayDecoder={decodeReplay:async bytes=>{if(bytes[0]===0)throw new Error('Invalid fixture replay');const r=${JSON.stringify(replayFixture)};r.initialChunks[0].rle=new Uint8Array(r.initialChunks[0].rle);return r;}};`}));
+ await page.goto(root+'/tools/replay/');
+ await page.locator('#file').setInputFiles({name:'fixture.bloxdreplay',mimeType:'application/octet-stream',buffer:Buffer.from([1])});
+ await page.waitForFunction(()=>document.querySelector('#loadState').dataset.state==='ready');
+ ok('replay summary reflects loaded data',await page.locator('#metricChunks').textContent()==='1'&&await page.locator('#metricPlayers').textContent()==='1');
+ ok('replay map shows real chunk bounds',await page.locator('#mapBounds').textContent()==='1 × 1 chunk footprint'&&!await page.locator('#mapEmpty').isVisible());
+ const [replayDownload]=await Promise.all([page.waitForEvent('download'),page.locator('#btnSchem').click()]);
+ ok('replay terrain export preserved',replayDownload.suggestedFilename()==='fixture_schematics.zip');
+ await page.locator('#tab-players').click();
+ ok('replay section navigation',await page.locator('#panel-players').isVisible()&&await page.locator('#viewTitle').textContent()==='Player records');
+ await page.locator('#searchRecords').fill('Fixture player');
+ ok('replay record search finds player',await page.locator('#searchCount').textContent()==='1 / 1 records');
+ await page.locator('#searchRecords').fill('missing player');
+ ok('replay record search filters player',await page.locator('#searchCount').textContent()==='0 / 1 records'&&!await page.locator('#playersTable tbody tr.clickable').isVisible());
+ await page.locator('#searchRecords').fill('');
+ await page.locator('#playersTable tbody tr.clickable').click();
+ ok('replay player details expand',await page.locator('#pdetails-0').isVisible());
+ await page.locator('#tab-players').focus();await page.keyboard.press('End');
+ ok('replay tab keyboard navigation',await page.locator('#panel-json').isVisible());
+ const [jsonDownload]=await Promise.all([page.waitForEvent('download'),page.locator('#btnJson').click()]);
+ ok('replay JSON export preserved',JSON.parse(await readFile(await jsonDownload.path(),'utf8')).meta.gameNameWithVariation==='Fixture world');
+ await page.locator('#file').setInputFiles({name:'broken.bloxdreplay',mimeType:'application/octet-stream',buffer:Buffer.from([0])});
+ await page.waitForFunction(()=>document.querySelector('#loadState').dataset.state==='error');
+ ok('replay failure clears stale data',await page.locator('#metricChunks').textContent()==='—'&&await page.locator('#btnJson').isDisabled()&&await page.locator('#btnSchem').isDisabled());
  ok('no browser exceptions',errors.length===0);
  console.log(`\n${passed} browser checks passed`);
 }finally{await browser.close();}

@@ -38,6 +38,7 @@
     .err { color: var(--bad); font-size: 13.5px; margin-top: 10px; min-height: 18px; }
   </style>
   <link rel="stylesheet" href="../../assets/polish.css">
+<link rel="stylesheet" href="../../assets/workspace.css">
 </head>
 <body>
   <header class="topbar">
@@ -46,7 +47,7 @@
       <span>BloxdTools</span>
       <span class="crumb">/ Coordinate Calculator</span>
     </a>
-    <nav>
+    <nav><a href="../../">All tools</a>
       <a href="../m2b/">Converter</a>
       <a href="../replay/">Replay</a>
       <a href="../painter/">Painter</a>
@@ -55,10 +56,11 @@
   </header>
 
   <main class="page">
-    <h1>Coordinate Calculator</h1>
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#coords"/></svg><span>PLAN / COORDINATES</span></div><h1>Coordinate Calculator</h1>
     <p class="lede">Distance, compass bearing and chunk position between two points —
        straight-line, walking distance and height difference, computed as you type.</p>
 
+    <div class="calc-grid coordinates-grid"><div>
     <section class="points">
       <div class="panel">
         <h2>Point A (from)</h2>
@@ -80,13 +82,14 @@
 
     <div class="err" id="err"></div>
 
-    <section class="results">
+    </div><section class="results">
       <table>
         <thead><tr><th>Measure</th><th>Value</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </section>
 
+    </div>
     <p class="note">Chunks are 32 blocks wide; chunk coordinates use floor division, so
        chunk (0, 0) covers X/Z 0–31. Bearing is clockwise from north.</p>
   </main>

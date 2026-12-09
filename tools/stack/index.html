@@ -27,7 +27,7 @@
       border-radius: 999px; padding: 8px 15px;
     }
     .modes button:hover { border-color: var(--brand); }
-    .modes button.on { background: rgba(217,58,15,.1); border-color: var(--brand); color: #a02d0a; }
+    .modes button.on { background: rgba(217,58,15,.1); border-color: var(--brand); color: var(--brand); }
     .modes .desc { width: 100%; color: var(--muted); font-size: 13px; margin-top: 4px; }
     .out { display: grid; gap: 14px; grid-template-columns: 1fr; margin-top: 16px; }
     @media (min-width: 760px) { .out { grid-template-columns: repeat(3, 1fr); } }
@@ -42,6 +42,7 @@
     .note { margin-top: 16px; color: var(--muted); font-size: 13px; }
   </style>
   <link rel="stylesheet" href="../../assets/polish.css">
+<link rel="stylesheet" href="../../assets/workspace.css">
 </head>
 <body>
   <header class="topbar">
@@ -50,7 +51,7 @@
       <span>BloxdTools</span>
       <span class="crumb">/ Block Stack Calculator</span>
     </a>
-    <nav>
+    <nav><a href="../../">All tools</a>
       <a href="../m2b/">Converter</a>
       <a href="../replay/">Replay</a>
       <a href="../painter/">Painter</a>
@@ -59,10 +60,11 @@
   </header>
 
   <main class="page">
-    <h1>Block Stack Calculator</h1>
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#stack"/></svg><span>PLAN / MATERIALS</span></div><h1>Material Calculator</h1>
     <p class="lede">Plan a build: enter the box you want to fill and get the exact block
        count — plus how many stacks of 999, inventories and chests that is.</p>
 
+    <div class="calc-grid materials-grid">
     <section class="panel">
       <div class="dims">
         <div><label for="dw">Width (X)</label><input id="dw" type="number" value="16" min="1" max="1024"></div>
@@ -97,6 +99,7 @@
       </div>
     </section>
 
+    </div>
     <p class="note">An inventory here means 20 stacks of 999 (19,980 blocks); a chest means
        27 stacks (26,973 blocks). Counts assume every block is placeable as-is.</p>
   </main>

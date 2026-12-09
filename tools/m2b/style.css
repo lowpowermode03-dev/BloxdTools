@@ -1,13 +1,13 @@
 /* Schematic Converter — BloxdTools */
 :root {
-  --bg: #f7f5f0;
-  --panel: #ffffff;
-  --panel-2: #f1efe8;
-  --border: #e3dfd4;
-  --text: #1c1b18;
-  --muted: #6f6b62;
-  --brand: #d93a0f;
-  --brand-2: #b8500f;
+  --bg: #0b0e13;
+  --panel: #11161e;
+  --panel-2: #181f29;
+  --border: #26303e;
+  --text: #e8edf5;
+  --muted: #95a2b5;
+  --brand: #8be8da;
+  --brand-2: #b2f2e9;
   --ok: #1e8e4e;
   --warn: #b07d00;
   --bad: #c62828;
