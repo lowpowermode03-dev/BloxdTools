@@ -1,7 +1,7 @@
 /* Block-stack material calculator — pure math, no DOM. */
 
-/** Blocks per stack and per inventory slot-group (Bloxd inventory: 20 stacks of 64). */
-export const STACK = 64;
+/** Blocks per stack and per inventory slot-group (Bloxd inventory: 20 stacks of 999). */
+export const STACK = 999;
 export const INVENTORY_STACKS = 20;
 export const CHEST_STACKS = 27;
 

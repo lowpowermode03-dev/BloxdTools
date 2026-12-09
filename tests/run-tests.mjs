@@ -221,11 +221,11 @@ console.log('\n[11] block stack calculator math');
 
   const solid = compute(16, 16, 8, 'solid');
   check('solid count', solid && solid.count === 2048);
-  check('solid stacks', solid.fullStacks === 32 && solid.remainder === 0 && solid.stacksTotal === 32);
-  check('solid inventories', solid.inventories === 1 && solid.invRemainder === 2048 - INVENTORY_STACKS * STACK);
+  check('solid stacks', solid.fullStacks === 2 && solid.remainder === 50 && solid.stacksTotal === 3);
+  check('solid inventories', solid.inventories === 0 && solid.invRemainder === 2048);
 
   const odd = compute(4, 5, 5, 'solid');
-  check('remainder path', odd.count === 100 && odd.fullStacks === 1 && odd.remainder === 36 && odd.stacksTotal === 2);
+  check('remainder path', odd.count === 100 && odd.fullStacks === 0 && odd.remainder === 100 && odd.stacksTotal === 1);
 
   const hollow = compute(16, 16, 8, 'hollow');
   check('hollow shell', hollow.count === 2048 - 14 * 14 * 6);

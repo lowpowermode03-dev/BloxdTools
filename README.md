@@ -105,3 +105,18 @@ tests/                   ← fixture data + test runner
 ```
 
 *Unofficial fan project — not affiliated with the Bloxd.io developers.*
+
+## Build update monitor
+
+`tools/monitor/` displays the public build update report from the configured
+Bloxd-Build-Monitor repository without executing its code. It refreshes every
+five minutes while visible. GitHub API rate limits may delay checks.
+
+`.github/workflows/build-updates.yml` polls every 15 minutes (GitHub schedules
+can be delayed). It sends Discord messages only after the report changes;
+the first successful run establishes a silent baseline. The webhook is held
+in the `DISCORD_WEBHOOK_URL` GitHub Actions secret, never in browser code.
+The workflow must be on the default branch for scheduled runs to activate.
+Cached notification state prevents repeat posts; cache eviction resets the
+baseline. Delivery and state saving are not transactional, so a runner failure
+after delivery can cause a duplicate notification.
