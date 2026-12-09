@@ -45,7 +45,7 @@ try{
  ok('image export preserves dimensions',JSON.stringify(parsed.size)==='[128,1,64]');
  ok('image preview matches exported size',await page.locator('#result').evaluate(c=>Number(c.dataset.blockWidth)===128&&Number(c.dataset.blockHeight)===64));
  ok('image export contains painted blocks',parsed.chunks.some(c=>c.blocks.some(b=>b!==0)));
- for(const tool of ['','tools/coords/','tools/stack/','tools/painter/','tools/blocks/','tools/voxel/','tools/m2b/','tools/replay/','tools/shaders/','tools/monitor/']){
+ for(const tool of ['','tools/coords/','tools/stack/','tools/painter/','tools/blocks/','tools/voxel/','tools/m2b/','tools/replay/','tools/shaders/','tools/mesh/','tools/animation/','tools/particles/','tools/music/','tools/monitor/']){
   await page.goto(root+'/'+tool);await page.waitForTimeout(200);
   ok('desktop fits '+(tool||'home'),await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   ok('logos load '+(tool||'home'),await page.locator('img').evaluateAll(imgs=>imgs.every(i=>i.complete&&i.naturalWidth>0)));

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Mesh Studio · BloxdTools</title>
+  <meta name="description" content="Build a Bloxd mesh out of colour boxes, real Bloxd blocks and people, key it in time, and export the code that puts it in your world.">
+  <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/studio.css">
+</head>
+<body class="studio-app" data-studio="mesh">
+  <header class="topbar">
+    <a class="brand" href="../../"><img src="../../assets/logo.svg" width="32" height="32" alt="">BloxdTools <span class="crumb">Mesh Studio</span></a>
+    <nav><a href="../../">All tools</a><a href="../animation/">Animation Studio</a><a href="../shaders/">Shader Studio</a><span class="local-badge"><i></i> LOCAL PROCESSING</span></nav>
+  </header>
+
+  <main class="studio-shell">
+    <div class="studio-intro">
+      <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#voxel"/></svg><span>CREATE / MESH</span></div>
+      <div class="studio-heading">
+        <div>
+          <h1>Mesh Studio</h1>
+          <p class="lede">Build a Bloxd mesh out of <b>colour boxes</b>, <b>real Bloxd blocks</b> and <b>people</b>, put parts in groups, give them keyframes, and export the code that makes them move in the game. Nothing is uploaded.</p>
+        </div>
+        <div class="studio-actions">
+          <button type="button" class="btn small" id="openModel">Open model</button>
+          <button type="button" class="btn small" id="saveModel">Save model</button>
+          <button type="button" class="btn primary" id="downloadCode">Export code ↗</button>
+          <input type="file" id="modelFile" accept=".json,application/json" hidden>
+        </div>
+      </div>
+    </div>
+
+    <div class="workbench">
+      <section class="world-card" aria-labelledby="viewTitle">
+        <div class="world-bar">
+          <div class="world-pack">
+            <span class="dot" aria-hidden="true"></span>
+            <div><small>YOUR MODEL</small><strong id="modelName">Untitled model</strong></div>
+          </div>
+          <div class="world-tools">
+            <button type="button" class="chip-btn" id="frameView">Frame model</button>
+          </div>
+        </div>
+        <h2 class="sr-only" id="viewTitle">Mesh preview</h2>
+        <div class="preview-stage">
+          <canvas id="view" aria-label="3D preview of the mesh you are building"></canvas>
+          <p class="world-hint">Drag to orbit · Scroll to zoom · Drag a part to move · Shift-drag for height</p>
+          <p class="preview-note" id="viewStats">0 parts</p>
+        </div>
+        <div class="preview-foot">
+          <div class="preset-strip" id="presetList" role="group" aria-label="Example models"></div>
+        </div>
+      </section>
+
+      <aside class="side-col">
+        <section class="card" aria-labelledby="partsTitle">
+          <div class="card-head">
+            <div><span class="eyebrow">PARTS</span><h2 id="partsTitle">The model</h2></div>
+          </div>
+          <div class="pill-row" style="margin-bottom:8px">
+            <button type="button" class="btn tiny" id="addBox">+ Box</button>
+            <button type="button" class="btn tiny" id="addBlock">+ Block</button>
+            <button type="button" class="btn tiny" id="addPerson">+ Person</button>
+            <button type="button" class="btn tiny" id="addGroup">+ Group</button>
+          </div>
+          <div class="tree" id="tree" role="list"></div>
+        </section>
+
+        <section class="card" aria-labelledby="inspectorTitle">
+          <div class="card-head">
+            <div><span class="eyebrow">INSPECTOR</span><h2 id="inspectorTitle">Nothing picked</h2></div>
+          </div>
+          <div id="inspectorBody"></div>
+        </section>
+      </aside>
+    </div>
+
+    <section class="card timeline-card" aria-labelledby="timelineTitle">
+      <div class="transport">
+        <div><span class="eyebrow">TIMELINE</span><h2 id="timelineTitle" style="margin:2px 0 0;font-size:17px">Keys</h2></div>
+        <button type="button" class="btn small" id="play">Play</button>
+        <span class="time" id="timeReadout">0.00s / 3.00s</span>
+        <label class="field" style="margin:0;width:92px"><span>Length</span><input id="duration" type="number" min="0.25" max="60" step="0.25" value="3"></label>
+        <label class="chip" style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px"><input type="checkbox" id="loop" checked> Loop</label>
+        <span class="spacer"></span>
+        <button type="button" class="btn tiny" id="undo">Undo</button>
+        <button type="button" class="btn tiny" id="redo">Redo</button>
+      </div>
+      <div class="timeline">
+        <div class="ruler" id="ruler"></div>
+        <div class="rows" id="rows"></div>
+        <div class="playhead" id="playhead"></div>
+      </div>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card code-card" aria-labelledby="codeTitle">
+      <div class="code-head">
+        <div><span class="eyebrow">OUTPUT</span><h2 id="codeTitle">Bloxd code</h2></div>
+        <div class="code-actions">
+          <span class="pill" id="codeSize">0 characters</span>
+          <span class="pill" id="codeLines">0 lines</span>
+          <label class="field" style="margin:0;width:150px"><span>Precision</span>
+            <select id="precision">
+              <option value="100" selected>0.01 — exact</option>
+              <option value="20">0.05 — smaller</option>
+              <option value="10">0.1 — smallest</option>
+            </select>
+          </label>
+          <button type="button" class="btn small" id="copyCode">Copy</button>
+          <button type="button" class="btn small" id="downloadCode2" hidden>Download</button>
+        </div>
+      </div>
+      <div class="code-tabs" id="codeTabs" role="tablist" aria-label="Where the code goes">
+        <button type="button" data-target="world" aria-selected="true">World Code</button>
+        <button type="button" data-target="block" aria-selected="false">Code block</button>
+        <button type="button" data-target="function" aria-selected="false">World Code + function</button>
+      </div>
+      <div class="warn-list" id="codeWarnings" aria-live="polite"></div>
+      <pre class="code-out" id="codeOut" tabindex="0" aria-label="Generated Bloxd code"></pre>
+      <div class="code-foot">
+        <p>Paste <b>World Code</b> by pressing <b>F8</b> in your world and adding a <code>.js</code> file. A <b>code block</b> holds 16,000 characters and 500 lines and has no timer, so a moving model needs World Code.</p>
+        <p>The model uses Bloxd's mesh API: <code>attemptCreateMeshEntity</code>, <code>setPosition</code>, <code>setEntityRotation</code>, <code>updateMeshEntity</code>. A world allows 400 mesh entities and shows the nearest 100 of one kind.</p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="../../assets/studio-app.js"></script>
+</body>
+</html>

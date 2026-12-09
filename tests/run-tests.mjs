@@ -501,5 +501,85 @@ console.log('\n[12] image → schematic pipeline');
   check('pack zip carries the manifest name',text.includes('"apiVersion": 5')&&text.includes('My Bloxd shader'));
 }
 
+
+// Mesh Studio: the scene model, its keyframe maths and the Bloxd mesh code.
+{
+  const mesh = await import('../assets/mesh-core.js');
+  const {newPart, newGroup, newScene, setKey, removeKey, hasKey, poseAt, sceneEnd, resolve, generateCode, PRESETS, quatFromEuler, quatToEuler, LIMITS} = mesh;
+
+  const scene = newScene({name: 'Fixture'});
+  const group = newGroup({name: 'Rig'});
+  const part = newPart({name: 'Body', pos: [0, 1, 0]});
+  part.parent = group.id;
+  scene.nodes.push(group, part);
+
+  setKey(scene, part, 0, {pos: [0, 0, 0], rot: [0, 0, 0], size: [1, 1, 1]});
+  setKey(scene, part, 1, {pos: [2, 0, 0], rot: [0, 90, 0], size: [1, 1, 1]}, 'linear');
+
+  check('mesh studio records a key at its time', part.keys.length === 2 && hasKey(part, 1));
+  check('mesh studio reuses an existing key slot', (() => { setKey(scene, part, 1, {pos: [3, 0, 0], rot: [0, 0, 0], size: [1, 1, 1]}); return part.keys.length === 2; })());
+  check('mesh studio removes a key', (() => { const s = newScene(); const p = newPart(); s.nodes.push(p); setKey(s, p, 2, {pos: [0, 0, 0]}); removeKey(p, 2); return p.keys.length === 0; })());
+  check('mesh studio interpolates between keys', (() => { const s = newScene(); const p = newPart(); s.nodes.push(p); setKey(s, p, 0, {pos: [0, 0, 0], rot: [0, 0, 0], size: [1, 1, 1]}, 'linear'); setKey(s, p, 2, {pos: [4, 0, 0], rot: [0, 0, 0], size: [1, 1, 1]}, 'linear'); const mid = poseAt(p, 1); return Math.abs(mid.pos[0] - 2) < 0.001; })());
+  check('mesh studio holds the last pose after the end', (() => { const s = newScene(); const p = newPart(); s.nodes.push(p); setKey(s, p, 0, {pos: [0, 0, 0]}); setKey(s, p, 1, {pos: [5, 0, 0]}); return poseAt(p, 9).pos[0] === 5; })());
+  check('mesh studio reports the scene end', sceneEnd(scene) === 1);
+  check('mesh studio resolves a part into world space', (() => { const r = resolve(scene, 0.5); return r.size === 2 && r.has(part.id) && Array.isArray(r.get(part.id).pos); })());
+  check('mesh studio converts euler angles to quaternions', (() => { const q = quatFromEuler([0, 90, 0]); const back = quatToEuler(q); return Math.abs(back[1] - 90) < 0.5; })());
+
+  const world = generateCode(scene, {target: 'world'});
+  const fn = generateCode(scene, {target: 'function'});
+  const block = generateCode(scene, {target: 'block'});
+  check('mesh code creates mesh entities through the Bloxd api', world.code.includes('api.attemptCreateMeshEntity') && world.code.includes('api.updateMeshEntity'));
+  check('mesh code ticks from the world loop', world.code.includes('tick = (ms)'));
+  check('mesh code exports a stop function only for function target', fn.code.includes('btStop') && !world.code.includes('const btStop'));
+  check('mesh code block target builds once from thisPos', block.code.includes('thisPos') && block.code.includes('api.attemptCreateMeshEntity') && !block.code.includes('tick = '));
+  check('mesh code counts its parts', world.parts === 1);
+  check('mesh code stays inside the Bloxd limits', PRESETS.every((preset) => { const out = generateCode(preset.build()); return out.chars <= LIMITS.chars && out.lines <= LIMITS.lines && !out.over; }));
+  check('mesh presets all carry parts', PRESETS.every((preset) => preset.build().nodes.length > 1));
+}
+
+// Particle Studio: shapes, the preview stepper and the playParticleEffect export.
+{
+  const ps = await import('../tools/particles/particles.js');
+  const {emitter, shapePoints, launch, step, generateCode, PRESETS, SHAPES, TEXTURES} = ps;
+
+  check('particle emitters start with sane defaults', (() => { const e = emitter(); return e.count > 0 && e.life[1] > e.life[0] && e.speed[1] > e.speed[0]; })());
+  check('particle shapes all describe points', SHAPES.every((shape) => shapePoints(emitter({shape: shape.id})).length > 0));
+  check('particle shapes stay inside their radius', SHAPES.every((shape) => shapePoints(emitter({shape: shape.id, radius: 2})).every((p) => Math.hypot(p[0], p[2]) <= 2.6)));
+  check('particle launch emits one particle with a velocity', (() => { const p = launch(emitter()); return Array.isArray(p.pos) && p.life > 0 && Math.hypot(p.vel[0], p.vel[1], p.vel[2]) > 0; })());
+  check('particle steps age and expire', (() => { const e = emitter({life: [0.2, 0.3]}); const list = [launch(e), launch(e), launch(e)]; step(e, list, 0.5); return list.length === 0; })());
+  check('particle gravity pulls particles down', (() => { const e = emitter({gravity: 6, speed: [0, 0]}); const p = launch(e); step(e, [p], 0.1); return p.vel[1] < 0; })());
+
+  const code = generateCode([emitter()], {target: 'world'});
+  check('particle code calls playParticleEffect', code.code.includes('api.playParticleEffect'));
+  check('particle code emits a single manual burst per call', code.code.includes('manualEmitCount') && code.code.includes('pos1') && code.code.includes('pos2'));
+  check('particle code drives itself from tick', code.code.includes('tick = (ms)'));
+  check('particle presets all export inside limits', PRESETS.every((preset) => { const out = generateCode(preset.build ? preset.build() : [emitter()]); return out.chars <= 16000 && !out.over; }));
+  check('particle textures are Bloxd effect names', TEXTURES.every((t) => /^[a-z_]+$/.test(typeof t === 'string' ? t : t.id)));
+}
+
+// Music Studio: piano-roll maths, pitch mapping and the playSound export.
+{
+  const mu = await import('../tools/music/music.js');
+  const {newSong, newNote, midiToRate, stepSeconds, songLength, sortNotes, generateCode, INSTRUMENTS, PRESETS, noteName} = mu;
+
+  check('music converts C4 to rate 1', midiToRate(60) === 1);
+  check('music doubles the rate an octave up', Math.abs(midiToRate(72) - 2) < 1e-9 && Math.abs(midiToRate(48) - 0.5) < 1e-9);
+  check('music clamps the playback rate', midiToRate(120) === 4 && midiToRate(0) === 0.5);
+  check('music names notes', noteName(60) === 'C4' && noteName(61) === 'C#4');
+  check('music step length follows the tempo', (() => { const a = stepSeconds(newSong({bpm: 120})); const b = stepSeconds(newSong({bpm: 240})); return Math.abs(a - b * 2) < 1e-9; })());
+  check('music song length covers every bar', (() => { const s = newSong({bpm: 120, bars: 2}); return Math.abs(songLength(s) - 4) < 1e-9; })());
+  check('music sorts notes by step', (() => { const s = newSong(); s.notes = [newNote(8, 64), newNote(0, 60)]; return sortNotes(s)[0].step === 0; })());
+
+  const song = newSong({name: 'Fixture', bpm: 120, bars: 1, notes: [newNote(0, 60), newNote(4, 67), newNote(8, 72, 'bass')]});
+  const out = generateCode(song, {target: 'world'});
+  const blockOut = generateCode(song, {target: 'block'});
+  check('music code plays sounds through the Bloxd api', out.code.includes('api.playSound') && out.code.includes('harp_pling'));
+  check('music code lists every note', (out.code.match(/^  \[/gm) || []).length === 3);
+  check('music code names the song length', out.code.includes('SONG_LEN') && out.code.includes('SONG_LOOP'));
+  check('music code passes the player id in world target', out.code.includes('playerId') && blockOut.code.includes('myId'));
+  check('music instruments are Bloxd sound names', INSTRUMENTS.every((i) => ['harp_pling', 'bass', 'bassattack', 'sonarBeep', 'trumpetNote1', 'snare', 'hat', 'bd'].includes(i.id)));
+  check('music presets all export inside limits', PRESETS.every((preset) => { const s = preset.build(); return generateCode(s).chars <= 16000; }));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -458,15 +458,23 @@ buildPresets();
 restore();
 wireActions();
 preview = new ShaderPreview($('previewCanvas'));
-preview.onReady = () => { $('loadingNote').hidden = true; };
+preview.onReady = () => {
+  const note = $('loadingNote');
+  if (note) note.hidden = true;
+  preview.setRecipe(recipe);
+  preview.start();
+};
 preview.setRecipe(recipe);
+preview.load();
 $('worldPackName').textContent = recipe.packName;
 syncInputs();
 
-if (preview.motion) preview.start();
 document.addEventListener('visibilitychange', () => {
-  if (!preview.motion) return;
   if (document.hidden) preview.stop(); else preview.start();
+});
+window.addEventListener('resize', () => {
+  preview.resize();
+  if (preview.compare !== 'off') preview.vanillaKey = '';
 });
 
 // Expose the current state for the browser smoke tests and for anyone who

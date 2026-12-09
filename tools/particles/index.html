@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Particle Studio · BloxdTools</title>
+  <meta name="description" content="Design a Bloxd particle effect in 3D, tune the shape and colours, and export the api.playParticleEffect code that plays it in your world.">
+  <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/studio.css">
+</head>
+<body class="studio-app" data-studio="particles">
+  <header class="topbar">
+    <a class="brand" href="../../"><img src="../../assets/logo.svg" width="32" height="32" alt="">BloxdTools <span class="crumb">Particle Studio</span></a>
+    <nav><a href="../../">All tools</a><a href="../mesh/">Mesh Studio</a><a href="../animation/">Animation Studio</a><a href="../shaders/">Shader Studio</a><span class="local-badge"><i></i> LOCAL PROCESSING</span></nav>
+  </header>
+
+  <main class="studio-shell">
+    <div class="studio-intro">
+      <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#image"/></svg><span>CREATE / PARTICLES</span></div>
+      <div class="studio-heading">
+        <div>
+          <h1>Particle Studio</h1>
+          <p class="lede">Build a Bloxd particle effect out of <b>emitters</b> — a shape, a burst and a colour ramp — watch it play in 3D, then export the <code>api.playParticleEffect</code> code for a code block or your world.</p>
+        </div>
+        <div class="studio-actions">
+          <button type="button" class="btn small" id="saveScene">Save effect</button>
+          <button type="button" class="btn primary" id="downloadCode">Export code ↗</button>
+          <input type="file" id="sceneFile" accept=".json,application/json" hidden>
+        </div>
+      </div>
+    </div>
+
+    <div class="workbench">
+      <section class="world-card" aria-labelledby="viewTitle">
+        <div class="world-bar">
+          <div class="world-pack">
+            <span class="dot" aria-hidden="true"></span>
+            <div><small>YOUR EFFECT</small><strong id="sceneName">Campfire</strong></div>
+          </div>
+          <div class="world-tools">
+            <button type="button" class="chip-btn" id="replay">Replay burst</button>
+            <button type="button" class="chip-btn" id="frameView">Frame view</button>
+          </div>
+        </div>
+        <h2 class="sr-only" id="viewTitle">Particle preview</h2>
+        <div class="preview-stage">
+          <canvas id="view" aria-label="Live preview of the particle effect"></canvas>
+          <p class="world-hint">Drag to orbit · Scroll to zoom · Drag an emitter ring to move it</p>
+          <p class="preview-note" id="viewStats">0 particles</p>
+        </div>
+        <div class="preview-foot">
+          <div class="preset-strip" id="presetList" role="group" aria-label="Example effects"></div>
+        </div>
+      </section>
+
+      <aside class="side-col">
+        <section class="card" aria-labelledby="emittersTitle">
+          <div class="card-head">
+            <div><span class="eyebrow">EMITTERS</span><h2 id="emittersTitle">The effect</h2></div>
+            <button type="button" class="btn tiny" id="addEmitter">+ Emitter</button>
+          </div>
+          <div class="tree" id="list" role="list"></div>
+        </section>
+
+        <section class="card" aria-labelledby="inspectorTitle">
+          <div class="card-head">
+            <div><span class="eyebrow">INSPECTOR</span><h2 id="inspectorTitle">Nothing picked</h2></div>
+          </div>
+          <div id="inspectorBody"></div>
+        </section>
+      </aside>
+    </div>
+
+    <section class="card code-card" aria-labelledby="codeTitle">
+      <div class="code-head">
+        <div><span class="eyebrow">OUTPUT</span><h2 id="codeTitle">Bloxd code</h2></div>
+        <div class="code-actions">
+          <span class="pill" id="codeSize">0 characters</span>
+          <span class="pill" id="codeLines">0 lines</span>
+          <button type="button" class="btn small" id="copyCode">Copy</button>
+        </div>
+      </div>
+      <div class="code-tabs" id="codeTabs" role="tablist" aria-label="Where the code goes">
+        <button type="button" data-target="block" aria-selected="true">Code block</button>
+        <button type="button" data-target="world" aria-selected="false">World Code</button>
+      </div>
+      <div class="warn-list" id="codeWarnings" aria-live="polite"></div>
+      <pre class="code-out" id="codeOut" tabindex="0" aria-label="Generated Bloxd code"></pre>
+      <div class="code-foot">
+        <p>One call of <code>api.playParticleEffect</code> makes one burst, so the code repeats the bursts on a tick. A code block holds 16,000 characters and 500 lines.</p>
+      </div>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,635 +1,997 @@
 // Shader Studio world preview.
 //
-// A tiny textured Bloxd world drawn with the real default-pack PNGs: grass,
-// soil, sand, stone, snow, logs, leaves, water, magma and flowers. The camera is
-// an orbitable orthographic camera (drag to spin, scroll to zoom) and the light
-// follows the preview time of day.
+// A small software renderer for a Bloxd island: real default-pack block
+// textures, a perspective camera you can orbit, a sky that follows the time of
+// day, soft cast shadows probed from the sun direction, glowing blocks, water
+// that moves, and a before/after split against plain Bloxd.
 //
-// The studio cannot compile WGSL in the page, so a recipe is applied here in
-// JavaScript with the same maths the generator writes: brightness/saturation,
-// per-material tints, extra glow, sun tint, shadows, fog and water waves. It is
-// an approximation for feedback, not Bloxd's renderer.
+// Everything is Canvas 2D so the page needs no WebGPU and no dependencies, and
+// the same recipe that paints this world is what the generator writes to WGSL.
+import {getTexture, preloadTextures} from '../../assets/textures.js';
+import {DEFAULT_RECIPE} from './model.js';
 
-import { sanitizeRecipe, DEFAULT_RECIPE, hexToRgb } from './model.js';
-import { getTexture, preloadTextures } from '../../assets/textures.js';
-
-// Default-pack block ids used by the scene.
-const BLOCKS = {
-  grass: { id: 4, flags: ['vegetation', 'dirt'] },
-  dirt: { id: 2, flags: ['dirt'] },
-  sand: { id: 5, flags: ['sand'] },
-  stone: { id: 28, flags: ['rock'] },
-  snow: { id: 8, flags: ['rock'] },
-  log: { id: 9, flags: [] },
-  leaves: { id: 102, flags: ['vegetation'] },
-  water: { id: 126, flags: [], water: true },
-  magma: { id: 471, flags: ['rock'], emissive: true },
-  coal: { id: 40, flags: ['rock'] },
-};
-const PLANTS = [152, 151, 153, 161, 314]; // poppy, dandelion, tulip, azure bluet, wheat
-
-const SIZE = 13;
+const SIZE = 19;
+const MID = (SIZE - 1) / 2;
+const WATER_LEVEL = 3;
 const BAKE = 64;
 
+const GRASS = 4, DIRT = 2, SAND = 5, STONE = 28, SNOW = 8, LOG = 9, LEAVES = 102;
+const WATER = 126, COAL = 40, MAGMA = 471, GRAVEL = 7;
+const PLANTS = [152, 151, 153, 161, 314];
+
 export const TIMES = [
-  { id: 'dawn', label: 'Dawn', elevation: 15, azimuth: 105, sun: '#ffb18a', sky: ['#2b3350', '#8d6f8f'], ambient: 0.55, strength: 1 },
-  { id: 'midday', label: 'Midday', elevation: 68, azimuth: 150, sun: '#fff6e2', sky: ['#26384f', '#6f96b5'], ambient: 0.62, strength: 1.2 },
-  { id: 'sunset', label: 'Sunset', elevation: 12, azimuth: 245, sun: '#ff9a63', sky: ['#2b2340', '#b0685f'], ambient: 0.47, strength: 1 },
-  { id: 'night', label: 'Night', elevation: -38, azimuth: 300, sun: '#9fc4ff', sky: ['#070a13', '#1b2740'], ambient: 0.36, strength: 0.7 },
+  {
+    id: 'dawn', label: 'Dawn', elevation: 13, azimuth: 104, colour: '#ffb285',
+    ambient: 0.3, strength: 0.5, exposure: 1.0, stars: 0.18,
+    blockTint: {colour: '#a1799b', amount: 0.3},
+    sky: {top: '#101c33', mid: '#5f4a66', low: '#f2a177', cloud: '#bb7a86'},
+  },
+  {
+    id: 'midday', label: 'Midday', elevation: 61, azimuth: 152, colour: '#fff4dd',
+    ambient: 0.44, strength: 0.58, exposure: 1.0, stars: 0,
+    sky: {top: '#2a6cae', mid: '#79abd6', low: '#d3e6f1', cloud: '#f4f9ff'},
+  },
+  {
+    id: 'sunset', label: 'Sunset', elevation: 9, azimuth: 251, colour: '#ff9350',
+    ambient: 0.3, strength: 0.55, exposure: 1.02, stars: 0.3,
+    blockTint: {colour: '#c9784b', amount: 0.42},
+    sky: {top: '#191a3a', mid: '#8a3d5a', low: '#ffa15e', cloud: '#c4685f'},
+  },
+  {
+    id: 'night', label: 'Night', elevation: -32, azimuth: 298, colour: '#a8c6ff',
+    ambient: 0.18, strength: 0.13, exposure: 1.0, stars: 1,
+    blockTint: {colour: '#4a6ba8', amount: 0.42},
+    sky: {top: '#040711', mid: '#0b1529', low: '#1b2d4d', cloud: '#2a3a58'},
+  },
 ];
 
-const FACE_SHADE = { top: 1, north: 0.8, south: 0.66, east: 0.72, west: 0.6, bottom: 0.45 };
-const FACE_CORNERS = {
-  top: [[0, 1, 0], [1, 1, 0], [0, 1, 1]],
-  bottom: [[0, 0, 0], [1, 0, 0], [0, 0, 1]],
-  north: [[0, 1, 0], [1, 1, 0], [0, 0, 0]],
-  south: [[0, 1, 1], [1, 1, 1], [0, 0, 1]],
-  east: [[1, 1, 0], [1, 1, 1], [1, 0, 0]],
-  west: [[0, 1, 1], [0, 1, 0], [0, 0, 1]],
-};
-const FACE_NORMAL = {
-  top: [0, 1, 0], bottom: [0, -1, 0],
-  north: [0, 0, -1], south: [0, 0, 1],
-  east: [1, 0, 0], west: [-1, 0, 0],
-};
+export const timeById = (id) => TIMES.find((t) => t.id === id) || TIMES[1];
 
-// ---------------------------------------------------------------- the world
+/* ------------------------------------------------------------------ maths */
 
-function buildWorld() {
-  const blocks = new Map();
-  const put = (x, y, z, kind) => {
-    if (x < 0 || z < 0 || x >= SIZE || z >= SIZE || y < 0) return;
-    blocks.set(`${x},${y},${z}`, { x, y, z, kind });
-  };
-  const heights = [];
-  let seed = 11;
-  const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const clamp01 = (v) => clamp(v, 0, 1);
+const mix = (a, b, t) => a + (b - a) * t;
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
-  for (let x = 0; x < SIZE; x++) {
-    heights[x] = [];
-    for (let z = 0; z < SIZE; z++) {
-      const hill = Math.max(0, 3.6 - Math.hypot(x - 3.2, z - 3.2) * 0.66);
-      const ridge = Math.sin(x * 0.85) * 0.55 + Math.cos(z * 0.7) * 0.5;
-      const edge = Math.min(x, z, SIZE - 1 - x, SIZE - 1 - z);
-      let h = 2 + Math.round(hill + ridge + rand() * 0.7 - (edge === 0 ? 1.4 : 0));
-      heights[x][z] = Math.max(1, Math.min(6, h));
-    }
-  }
-  // A pond in the far corner, one block deep and flush with its sandy shore.
-  for (let x = SIZE - 5; x < SIZE - 1; x++) {
-    for (let z = SIZE - 5; z < SIZE - 1; z++) heights[x][z] = 2;
-  }
+export function hexToRgb(hex) {
+  const h = /^#?([\da-f]{6})$/i.exec(hex || '') ? hex.replace('#', '') : 'ffffff';
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+const rgba = (rgb, a = 1) => `rgba(${rgb.map((v) => Math.round(clamp(v, 0, 255))).join(',')},${a})`;
+const mixRgb = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 
-  for (let x = 0; x < SIZE; x++) {
-    for (let z = 0; z < SIZE; z++) {
-      const h = heights[x][z];
-      const pond = x > SIZE - 5 && z > SIZE - 5 && x < SIZE - 1 && z < SIZE - 1;
-      for (let y = 0; y < h; y++) {
-        const top = y === h - 1;
-        let kind;
-        if (pond && top) { put(x, y, z, 'water'); continue; }
-        if (y < h - 2) kind = 'stone';
-        else if (top && pond) kind = 'sand';
-        else if (top && h >= 6) kind = 'snow';
-        else if (top && h >= 5) kind = 'stone';
-        else if (top) kind = h <= 2 ? 'sand' : 'grass';
-        else kind = 'dirt';
-        put(x, y, z, kind);
-      }
-      if (!pond && h >= 4 && rand() > 0.74) put(x, h - 1, z, 'magma');
-      if (!pond && h >= 4 && rand() > 0.88) put(x, h - 2, z, 'coal');
-    }
-  }
-
-  // Two maple trees.
-  for (const [tx, tz] of [[2, 9], [8, 2]]) {
-    const base = heights[tx][tz];
-    for (let i = 0; i < 3; i++) put(tx, base + i, tz, 'log');
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dz = -1; dz <= 1; dz++) {
-        if (dx === 0 && dz === 0) continue;
-        put(tx + dx, base + 2, tz + dz, 'leaves');
-        put(tx + dx, base + 3, tz + dz, 'leaves');
-      }
-    }
-    put(tx, base + 4, tz, 'leaves');
-    put(tx, base + 3, tz, 'leaves');
-  }
-
-  const plants = [];
-  for (let x = 0; x < SIZE; x++) {
-    for (let z = 0; z < SIZE; z++) {
-      const top = blocks.get(`${x},${heights[x][z] - 1},${z}`);
-      if (!top || top.kind !== 'grass' || blocks.get(`${x},${heights[x][z]},${z}`)) continue;
-      if (rand() > 0.6) plants.push({ x, z, y: heights[x][z], id: PLANTS[Math.floor(rand() * PLANTS.length)] });
-    }
-  }
-  const list = [...blocks.values()];
-  return { blocks: list, plants, kinds: new Map(list.map((b) => [`${b.x},${b.y},${b.z}`, b.kind])) };
+/** Stable pseudo-random numbers, so the island and the stars never change. */
+function rnd(x, z, s = 0) {
+  let h = Math.imul((x | 0) + 971, 374761393) ^ Math.imul((z | 0) + 5711, 668265263) ^ Math.imul(s + 13, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function noise2(x, z, s = 0) {
+  const xi = Math.floor(x), zi = Math.floor(z);
+  const fx = x - xi, fz = z - zi;
+  const sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
+  const a = rnd(xi, zi, s), b = rnd(xi + 1, zi, s);
+  const c = rnd(xi, zi + 1, s), d = rnd(xi + 1, zi + 1, s);
+  return mix(mix(a, b, sx), mix(c, d, sx), sz);
 }
 
-const WORLD = buildWorld();
+/* ------------------------------------------------------------------ world */
 
-// ---------------------------------------------------------------- helpers
+// Six faces of a unit block: corners go top-left, top-right, bottom-right,
+// bottom-left as seen from outside, so the texture lands the right way up.
+const FACES = {
+  top:    {n: [0, 1, 0],  c: [[0, 1, 0], [1, 1, 0], [1, 1, 1], [0, 1, 1]], shade: 1, i: 0},
+  south:  {n: [0, 0, 1],  c: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], shade: 0.9, i: 1},
+  north:  {n: [0, 0, -1], c: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]], shade: 0.94, i: 2},
+  east:   {n: [1, 0, 0],  c: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]], shade: 0.84, i: 3},
+  west:   {n: [-1, 0, 0], c: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], shade: 0.8, i: 4},
+  bottom: {n: [0, -1, 0], c: [[0, 0, 1], [1, 0, 1], [1, 0, 0], [0, 0, 0]], shade: 0.5, i: 5},
+};
+const FACE_LIST = Object.values(FACES);
+const DIRS = FACE_LIST.map((f) => f.n);
+const key = (x, y, z) => `${x},${y},${z}`;
 
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
-const css = (c, a = 1) => `rgba(${c.map((v) => Math.round(clamp01(v) * 255)).join(',')},${a})`;
-const mixC = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const LAKE = {x: 12.7, z: 12.3, r: 2.85};
+const PEAK = {x: 6.4, z: 5.2, r: 5.0};
 
-// ---------------------------------------------------------------- renderer
+function columnAt(x, z) {
+  const dx = x - MID, dz = z - MID;
+  const r = Math.hypot(dx, dz);
+  if (r > 9.15) return null;
+  const edge = clamp01((9.15 - r) / 2.6);
+  let h = 4 + (noise2(x * 0.5, z * 0.5, 3) - 0.5) * 1.5;
+  h = 2.6 + (h - 2.6) * (0.45 + edge * 0.55);
+  const mp = Math.hypot(x - PEAK.x, z - PEAK.z) / PEAK.r;
+  if (mp < 1) h += Math.pow(1 - mp, 1.15) * 7.8;
+  const lp = Math.hypot(x - LAKE.x, z - LAKE.z) / LAKE.r;
+  if (lp < 1.18) h -= Math.pow(Math.max(0, 1.18 - lp), 1.1) * 7.4;
+  // Keep the ground whole: only the lake basin and the very rim dip down.
+  if (lp > 1.2) h = Math.max(h, r < 7.6 ? 3 : 2);
+  return {h: Math.max(0, Math.round(h)), lake: lp};
+}
+
+export function buildWorld() {
+  const blocks = [];
+  const solids = new Set();
+  const trees = [];
+  const columns = new Map();
+
+  for (let z = 0; z < SIZE; z++) {
+    for (let x = 0; x < SIZE; x++) {
+      const col = columnAt(x, z);
+      if (!col || col.h <= 0) {
+        if (col && col.lake < 1) columns.set(key(x, 0, z), {water: true, h: 0, lake: col.lake});
+        continue;
+      }
+      columns.set(key(x, 0, z), col);
+    }
+  }
+
+  const topId = (h, lake) => {
+    if (h >= 10) return SNOW;
+    if (h >= 7) return STONE;
+    if (lake < 1.28 && h <= 3) return SAND;
+    if (h <= 2) return SAND;
+    return GRASS;
+  };
+
+  for (const [k, col] of columns) {
+    const [x] = k.split(',').map(Number);
+    const z = Number(k.split(',')[2]);
+    if (col.water) {
+      for (let y = 0; y < WATER_LEVEL; y++) {
+        const b = {x, y, z, id: WATER, kind: 'water', water: true};
+        blocks.push(b);
+      }
+      continue;
+    }
+    const h = col.h;
+    const id = topId(h, col.lake);
+    const sandy = id === SAND;
+    for (let y = 0; y < h; y++) {
+      let bid = id;
+      if (y < h - 1) {
+        if (h >= 9) bid = y >= h - 2 ? GRAVEL : STONE;
+        else if (sandy) bid = SAND;
+        else bid = y === h - 2 ? DIRT : (h >= 7 ? STONE : DIRT);
+      }
+      // A seam of ore in the mountain sides, and magma down in the cracks.
+      if (bid === STONE && y < h - 2) {
+        const r = rnd(x * 7 + y, z * 13 + y, 5);
+        if (r > 0.93) bid = COAL;
+        else if (r < 0.02 && y < h - 3 && h >= 9) bid = MAGMA;
+      }
+      const b = {x, y, z, id: bid, kind: 'cube'};
+      blocks.push(b);
+      solids.add(key(x, y, z));
+      if (bid === GRASS && y === h - 1) trees.push({x, z, h});
+    }
+  }
+
+  // Trees: a trunk and a two-tier canopy, placed by hand so nothing floats.
+  const TREE_SPOTS = [[4, 11], [12, 8], [9, 13]];
+  for (const [tx, tz] of TREE_SPOTS) {
+    const col = columns.get(key(tx, 0, tz));
+    if (!col || col.water || col.h < 4) continue;
+    const top = col.h;
+    const trunk = 3 + Math.round(rnd(tx, tz, 9) * 1.4);
+    for (let i = 0; i < trunk; i++) {
+      const y = top + i;
+      if (solids.has(key(tx, y, tz))) continue;
+      blocks.push({x: tx, y, z: tz, id: LOG, kind: 'cube'});
+      solids.add(key(tx, y, tz));
+    }
+    const cy = top + trunk;
+    for (let ly = -1; ly <= 2; ly++) {
+      const rad = ly === 2 ? 0 : 1;
+      for (let lz = -rad; lz <= rad; lz++) {
+        for (let lx = -rad; lx <= rad; lx++) {
+          if (Math.abs(lx) === rad && Math.abs(lz) === rad && ly !== -1) continue;
+
+          const bx = tx + lx, by = cy + ly, bz = tz + lz;
+          if (solids.has(key(bx, by, bz))) continue;
+          blocks.push({x: bx, y: by, z: bz, id: LEAVES, kind: 'leaves'});
+          solids.add(key(bx, by, bz));
+        }
+      }
+    }
+  }
+
+  // Plants stand on grass, not on the sand or the stone.
+  for (const b of blocks) {
+    if (b.kind !== 'cube' || b.id !== GRASS) continue;
+    if (solids.has(key(b.x, b.y + 1, b.z))) continue;
+    const r = rnd(b.x, b.z, 21);
+    if (r > 0.74) {
+      b.plant = PLANTS[Math.floor(rnd(b.x, b.z, 33) * PLANTS.length)];
+      b.sway = rnd(b.x, b.z, 7) * 6.28;
+    }
+  }
+
+  // Where a face can be seen: a neighbour of the same cell hides it.
+  for (const b of blocks) {
+    let open = 0;
+    for (let i = 0; i < DIRS.length; i++) {
+      const d = DIRS[i];
+      const nb = key(b.x + d[0], b.y + d[1], b.z + d[2]);
+      if (!solids.has(nb)) open |= 1 << i;
+    }
+    b.open = open;
+    b.colour = b.id;
+  }
+
+  const tops = new Map();
+  for (const b of blocks) {
+    if (b.kind !== 'cube') continue;
+    const k = `${b.x},${b.z}`;
+    tops.set(k, Math.max(tops.get(k) ?? -1, b.y));
+  }
+  return {blocks, solids, tops, centre: [MID + 0.5, 3.2, MID + 0.5]};
+}
+
+export const WORLD = buildWorld();
+
+/* ------------------------------------------------------------- materials */
+
+const MATERIAL = [
+  {match: [LEAVES, GRASS], tint: 'vegetationTint', strength: 'vegetationStrength'},
+  {match: [DIRT], tint: 'dirtTint', strength: 'dirtStrength'},
+  {match: [SAND], tint: 'sandTint', strength: 'sandStrength'},
+  {match: [STONE, SNOW, COAL, GRAVEL, MAGMA], tint: 'rockTint', strength: 'rockStrength'},
+];
+const EMISSIVE = new Set([MAGMA]);
+
+function recipeRgb(recipe, id) {
+  return hexToRgb(recipe[id] || '#ffffff');
+}
+
+/* ------------------------------------------------------------- the studio */
 
 export class ShaderPreview {
   constructor(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
-    this.recipe = sanitizeRecipe(DEFAULT_RECIPE);
-    this.vanilla = sanitizeRecipe(DEFAULT_RECIPE);
-    this.compare = false;
-    this.clock = 0;
-    this.last = 0;
-    this.raf = 0;
-    this.running = false;
-    this.motion = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    this.yaw = 0.86;
-    this.pitch = 0.55;
-    this.zoom = 1;
+    this.ctx = canvas.getContext('2d', {alpha: false});
+    this.recipe = DEFAULT_RECIPE;
+    this.vanillaRecipe = DEFAULT_RECIPE;
+    this.compare = 'off';
+    this.split = 0.56;
     this.timeId = 'midday';
-    this.baked = new Map();
-    this.bakeVersion = 0;
-    this.shadowCache = new Map();
-    this.width = 640;
-    this.height = 420;
-    this.dpr = 1;
+    this.yaw = 0.9;
+    this.pitch = 0.62;
+    this.zoom = 1;
+    this.targetYaw = this.yaw;
+    this.targetPitch = this.pitch;
+    this.targetZoom = 1;
+    this.clock = 0;
+    this.running = false;
+    this.ready = false;
+    this.bakes = new Map();
+    this.shadows = new Map();
+    this.vanilla = null;
+    this.vanillaKey = '';
+    this.stats = {faces: 0, fps: 0};
     this.onReady = null;
-
+    this.pointer = null;
+    this.frame = 0;
+    this.lastTime = 0;
+    this.fps = 60;
+    this._tick = this._tick.bind(this);
     this.resize();
     this.bindInput();
-    preloadTextures([...Object.values(BLOCKS).map((b) => b.id), ...PLANTS], { sides: true })
-      .then(() => {
-        this.baked.clear();
-        this.draw();
-        this.onReady?.();
-      });
   }
 
-  // ------------------------------------------------------------ public API
+  /* -- lifecycle -------------------------------------------------------- */
+
+  async load() {
+    const ids = new Set([GRASS, DIRT, SAND, STONE, SNOW, LOG, LEAVES, WATER, COAL, MAGMA, GRAVEL, ...PLANTS]);
+    await preloadTextures([...ids], {sides: true});
+    this.ready = true;
+    if (this.onReady) this.onReady();
+    this.draw();
+    return this;
+  }
 
   setRecipe(recipe) {
-    this.recipe = sanitizeRecipe(recipe);
-    this.baked.clear();
-    this.bakeVersion++;
-    this.shadowCache.clear();
+    this.recipe = recipe;
     this.draw();
   }
 
-  setCompare(on) { this.compare = !!on; this.draw(); }
+  setVanilla(recipe) {
+    this.vanillaRecipe = recipe;
+    this.vanillaKey = '';
+    this.draw();
+  }
+
+  setCompare(on) {
+    this.compare = on ? 'split' : 'off';
+    this.draw();
+  }
+
+  setSplit(v) {
+    this.split = clamp(v, 0.08, 0.92);
+    this.draw();
+  }
 
   setTimeOfDay(id) {
-    if (!TIMES.some((t) => t.id === id) || id === this.timeId) return;
-    this.timeId = id;
+    this.timeId = timeById(id).id;
+    this.shadows.clear();
+    this.vanillaKey = '';
     this.draw();
   }
 
   resetView() {
-    this.yaw = 0.86;
-    this.pitch = 0.55;
-    this.zoom = 1;
-    this.draw();
+    this.targetYaw = 0.9;
+    this.targetPitch = 0.6;
+    this.targetZoom = 1;
   }
 
   resize() {
     const rect = this.canvas.getBoundingClientRect();
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.width = Math.max(220, Math.round(rect.width || 640));
-    this.height = Math.max(190, Math.round(rect.height || 420));
-    this.canvas.width = Math.round(this.width * this.dpr);
-    this.canvas.height = Math.round(this.height * this.dpr);
-    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    this.ctx.imageSmoothingEnabled = false;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+      this.vanillaKey = '';
+    }
+    this.dpr = dpr;
+    this.width = w;
+    this.height = h;
     this.draw();
   }
 
   start() {
     if (this.running) return;
     this.running = true;
-    const tick = (ts) => {
-      if (!this.running) return;
-      const dt = this.last ? Math.min((ts - this.last) / 1000, 0.08) : 0;
-      this.last = ts;
-      this.clock += dt;
-      this.draw();
-      this.raf = requestAnimationFrame(tick);
-    };
-    this.raf = requestAnimationFrame(tick);
+    this.lastTime = performance.now();
+    this.frame = requestAnimationFrame(this._tick);
   }
 
   stop() {
     this.running = false;
-    this.last = 0;
-    cancelAnimationFrame(this.raf);
+    cancelAnimationFrame(this.frame);
   }
 
-  // ------------------------------------------------------------ interaction
+  _tick(now) {
+    if (!this.running) return;
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
+    this.lastTime = now;
+    this.clock += dt;
+    this.fps = mix(this.fps, 1 / dt, 0.08);
+    this.stats.fps = Math.round(this.fps);
+    const ease = 1 - Math.pow(0.001, dt);
+    this.yaw = mix(this.yaw, this.targetYaw, ease);
+    this.pitch = mix(this.pitch, this.targetPitch, ease);
+    this.zoom = mix(this.zoom, this.targetZoom, ease);
+    this.draw();
+    this.frame = requestAnimationFrame(this._tick);
+  }
+
+  /* -- input ------------------------------------------------------------ */
 
   bindInput() {
-    const canvas = this.canvas;
-    let dragging = false;
-    let lastX = 0;
-    let lastY = 0;
-    canvas.addEventListener('pointerdown', (event) => {
-      dragging = true;
-      lastX = event.clientX;
-      lastY = event.clientY;
-      canvas.setPointerCapture?.(event.pointerId);
-      canvas.classList.add('is-dragging');
-    });
-    canvas.addEventListener('pointermove', (event) => {
-      if (!dragging) return;
-      this.yaw += (event.clientX - lastX) * 0.012;
-      this.pitch = Math.min(1.1, Math.max(0.16, this.pitch + (event.clientY - lastY) * 0.006));
-      lastX = event.clientX;
-      lastY = event.clientY;
-      this.draw();
-    });
-    const end = (event) => {
-      dragging = false;
-      canvas.releasePointerCapture?.(event.pointerId);
-      canvas.classList.remove('is-dragging');
+    const c = this.canvas;
+    const points = new Map();
+    let pinch = 0;
+
+    const down = (e) => {
+      c.setPointerCapture?.(e.pointerId);
+      points.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      if (points.size === 2) {
+        const [a, b] = [...points.values()];
+        pinch = Math.hypot(a.x - b.x, a.y - b.y);
+      }
+      this.pointer = {x: e.clientX, y: e.clientY, moved: false};
     };
-    canvas.addEventListener('pointerup', end);
-    canvas.addEventListener('pointercancel', end);
-    canvas.addEventListener('wheel', (event) => {
-      event.preventDefault();
-      this.zoom = Math.min(2, Math.max(0.55, this.zoom * (event.deltaY > 0 ? 0.92 : 1.08)));
-      this.draw();
-    }, { passive: false });
-    canvas.addEventListener('dblclick', () => this.resetView());
-    if (typeof ResizeObserver === 'function') {
-      this.observer = new ResizeObserver(() => this.resize());
-      this.observer.observe(canvas.parentElement || canvas);
-    } else {
-      window.addEventListener('resize', () => this.resize());
-    }
+    const move = (e) => {
+      if (!points.has(e.pointerId)) return;
+      points.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      if (points.size === 2) {
+        const [a, b] = [...points.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinch) this.targetZoom = clamp(this.targetZoom * (pinch / d), 0.55, 2.2);
+        pinch = d;
+        return;
+      }
+      if (!this.pointer) return;
+      const dx = e.clientX - this.pointer.x;
+      const dy = e.clientY - this.pointer.y;
+      this.pointer = {x: e.clientX, y: e.clientY, moved: true};
+      this.targetYaw -= dx * 0.008;
+      this.targetPitch = clamp(this.targetPitch + dy * 0.006, 0.12, 1.24);
+    };
+    const up = (e) => {
+      points.delete(e.pointerId);
+      if (points.size < 2) pinch = 0;
+      this.pointer = null;
+    };
+    c.addEventListener('pointerdown', down);
+    c.addEventListener('pointermove', move);
+    c.addEventListener('pointerup', up);
+    c.addEventListener('pointercancel', up);
+    c.addEventListener('pointerleave', up);
+    c.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      this.targetZoom = clamp(this.targetZoom * (1 + Math.sign(e.deltaY) * 0.09), 0.55, 2.2);
+    }, {passive: false});
+    c.addEventListener('dblclick', () => this.resetView());
   }
 
-  // ------------------------------------------------------------ camera
-
-  time() {
-    return TIMES.find((t) => t.id === this.timeId) || TIMES[1];
-  }
+  /* -- camera ----------------------------------------------------------- */
 
   camera() {
-    const cy = Math.cos(this.yaw);
-    const sy = Math.sin(this.yaw);
-    const cp = Math.cos(this.pitch);
-    const sp = Math.sin(this.pitch);
-    const scale = Math.min(this.width / (SIZE * 1.55), this.height / (SIZE * 0.9)) * this.zoom;
-    return {
-      scale,
-      project: (x, y, z) => {
-        const px = x - SIZE / 2;
-        const pz = z - SIZE / 2;
-        const x1 = px * cy + pz * sy;
-        const z1 = -px * sy + pz * cy;
-        // Camera above and in front of the island, tilted down by `pitch`.
-        const y2 = y * cp + z1 * sp;
-        const depth = -y * sp + z1 * cp;
-        return { x: this.width / 2 + x1 * scale, y: this.height * 0.66 - y2 * scale, depth };
-      },
-      normal: (nx, ny, nz) => {
-        const x1 = nx * cy + nz * sy;
-        const z1 = -nx * sy + nz * cy;
-        return { x: x1, y: ny * cp + z1 * sp, z: -ny * sp + z1 * cp };
-      },
-    };
+    const dist = SIZE * 1.72 * this.zoom;
+    const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+    const target = [MID + 0.5, WATER_LEVEL + 2.2, MID + 0.5];
+    const offset = [Math.sin(this.yaw) * cp * dist, sp * dist, Math.cos(this.yaw) * cp * dist];
+    const eye = add(target, offset);
+    const forward = norm(sub(target, eye));
+    const right = norm(cross(forward, [0, 1, 0]));
+    const up = cross(right, forward);
+    const focal = (this.height * 0.5) / Math.tan(0.34);
+    return {eye, forward, right, up, focal, target};
   }
 
-  // ------------------------------------------------------------ baking
-
-  bake(image, r, flags, id, light, glow, emissive, extra = null) {
-    const key = `${id}|${this.bakeVersion}|${light.toFixed(2)}|${glow.toFixed(2)}|${r === this.vanilla ? 'v' : 'p'}`;
-    const hit = this.baked.get(key);
-    if (hit) return hit;
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = BAKE;
-    const g = canvas.getContext('2d');
-    g.imageSmoothingEnabled = false;
-    const bright = Math.min(2.3, r.brightness * light + (emissive ? glow * 0.3 : 0));
-    g.filter = `brightness(${bright.toFixed(3)}) saturate(${r.saturation.toFixed(3)})`;
-    g.drawImage(image, 0, 0, BAKE, BAKE);
-    g.filter = 'none';
-
-    // source-atop keeps cut-out textures (flowers, grass tufts) transparent.
-    const tint = (colour, strength) => {
-      if (!strength) return;
-      g.globalCompositeOperation = 'source-atop';
-      g.globalAlpha = clamp01(strength) * 0.85;
-      g.fillStyle = colour;
-      g.fillRect(0, 0, BAKE, BAKE);
-      g.globalAlpha = 1;
-      g.globalCompositeOperation = 'source-over';
-    };
-    tint(r.tintColour, r.tintStrength);
-    for (const flag of ['vegetation', 'dirt', 'sand', 'rock']) {
-      if (flags.includes(flag)) tint(r[flag + 'Tint'], r[flag + 'Strength']);
-    }
-    if (extra) tint(extra[0], extra[1]);
-    const shade = Math.min(1, light);
-    if (shade < 0.995) {
-      g.globalCompositeOperation = 'source-atop';
-      g.globalAlpha = 1 - shade;
-      g.fillStyle = '#000';
-      g.fillRect(0, 0, BAKE, BAKE);
-      g.globalAlpha = 1;
-      g.globalCompositeOperation = 'source-over';
-    }
-    if (emissive && glow > 0) {
-      g.globalCompositeOperation = 'source-atop';
-      g.globalAlpha = Math.min(0.5, glow * 0.22);
-      g.fillStyle = css([1, 0.78, 0.45]);
-      g.fillRect(0, 0, BAKE, BAKE);
-      g.globalAlpha = 1;
-      g.globalCompositeOperation = 'source-over';
-    }
-    this.baked.set(key, canvas);
-    return canvas;
+  project(p, cam) {
+    const v = sub(p, cam.eye);
+    const z = dot(v, cam.forward);
+    if (z < 0.2) return null;
+    return [
+      this.width * 0.5 + (dot(v, cam.right) * cam.focal) / z,
+      this.height * 0.5 - (dot(v, cam.up) * cam.focal) / z,
+      z,
+    ];
   }
-
-  blockTexture(r, kind, face, light, glow) {
-    const spec = BLOCKS[kind];
-    const image = getTexture(spec.id, face === 'top' || face === 'bottom' ? 'top' : 'side');
-    if (!image) return null;
-    const extra = spec.water ? ['#3fa9f5', 0.5] : null;
-    if (spec.water && r.waterStrength > 0) extra[1] = Math.min(0.9, extra[1] + r.waterStrength * 0.5);
-    return this.bake(image, r, spec.flags, spec.id, light, glow, !!spec.emissive, extra);
-  }
-
-  plantTexture(r, id, light) {
-    const image = getTexture(id, 'top');
-    if (!image) return null;
-    return this.bake(image, r, ['vegetation'], `plant${id}`, light, 0, false);
-  }
-
-  // ------------------------------------------------------------ lighting
 
   sunState() {
-    const t = this.time();
-    const elevation = (t.elevation * Math.PI) / 180;
-    const azimuth = (t.azimuth * Math.PI) / 180;
-    return {
-      time: t,
-      dir: [Math.cos(elevation) * Math.cos(azimuth), Math.sin(elevation), Math.cos(elevation) * Math.sin(azimuth)],
-    };
+    const t = timeById(this.timeId);
+    const el = (t.elevation * Math.PI) / 180;
+    const az = (t.azimuth * Math.PI) / 180;
+    const dir = norm([Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)]);
+    const light = t.elevation > 0 ? dir : mul(dir, -1);
+    return {time: t, dir: light, sunDir: dir, below: t.elevation <= 0};
   }
 
-  shadeFor(r, face, sunDir, shadowed) {
-    const normal = FACE_NORMAL[face];
-    const lambert = Math.max(0, normal[0] * sunDir[0] + normal[1] * sunDir[1] + normal[2] * sunDir[2]);
-    const t = this.time();
-    let light = t.ambient + lambert * t.strength * 0.9;
-    if (shadowed) light *= 1 - Math.min(0.7, r.shadowStrength * 0.9);
-    return Math.max(0.22, Math.min(1.25, light)) * FACE_SHADE[face];
-  }
+  /* -- shadows ---------------------------------------------------------- */
 
-  /** Top faces the sun cannot reach, for this recipe's shadow strength. */
-  shadowsFor(r, sunDir) {
-    const key = `${this.timeId}|${r.shadowStrength.toFixed(2)}|${r === this.vanilla ? 'v' : 'p'}`;
-    const hit = this.shadowCache.get(key);
-    if (hit) return hit;
-    const set = new Set();
-    if (sunDir[1] > 0.06 && r.shadowStrength > 0) {
-      for (const block of WORLD.blocks) {
-        if (WORLD.kinds.get(`${block.x},${block.y + 1},${block.z}`)) continue;
-        if (block.kind === 'water') continue;
-        for (let t = 0.8; t < 7; t += 0.7) {
-          const sx = Math.round(block.x + 0.5 + sunDir[0] * t);
-          const sy = Math.round(block.y + 1.2 + sunDir[1] * t);
-          const sz = Math.round(block.z + 0.5 + sunDir[2] * t);
-          if (sy <= block.y + 1) continue;
-          const kind = WORLD.kinds.get(`${sx},${sy},${sz}`);
-          if (kind && kind !== 'water') { set.add(`${block.x},${block.y},${block.z}`); break; }
+  shadowsFor(sun) {
+    const cacheKey = `${this.timeId}|${sun.dir.map((v) => v.toFixed(2)).join()}`;
+    if (this.shadows.has(cacheKey)) return this.shadows.get(cacheKey);
+    const {solids} = WORLD;
+    const set = new Map();
+    const jitter = [[0, 0, 0], [0.34, 0, 0.22], [-0.3, 0, -0.26]];
+    for (const b of WORLD.blocks) {
+      if (b.kind === 'water') continue;
+      let blocked = 0;
+      for (const j of jitter) {
+        let hit = false;
+        for (let s = 1; s <= 22 && !hit; s++) {
+          const p = [
+            b.x + 0.5 + j[0] + sun.dir[0] * s * 0.62,
+            b.y + 0.92 + j[1] + sun.dir[1] * s * 0.62,
+            b.z + 0.5 + j[2] + sun.dir[2] * s * 0.62,
+          ];
+          const k = `${Math.floor(p[0])},${Math.floor(p[1])},${Math.floor(p[2])}`;
+          if (solids.has(k)) hit = true;
         }
+        if (hit) blocked++;
       }
+      set.set(key(b.x, b.y, b.z), blocked / jitter.length);
     }
-    this.shadowCache.set(key, set);
+    this.shadows.set(cacheKey, set);
     return set;
   }
 
-  // ------------------------------------------------------------ drawing
+  /* -- texture baking --------------------------------------------------- */
+
+  bake(id, face, opts) {
+    const {sat, bright, tint, tintAmt, tone, glow, fog, fogAmt} = opts;
+    const k = `${id}|${face}|${sat.toFixed(2)}|${bright.toFixed(2)}|${tint}|${tintAmt.toFixed(2)}|${tone.toFixed(3)}|${glow.toFixed(2)}|${fog}|${fogAmt.toFixed(2)}`;
+    const cached = this.bakes.get(k);
+    if (cached !== undefined) return cached;
+    const img = getTexture(id, face);
+    if (!img) return null;
+    const cv = document.createElement('canvas');
+    cv.width = BAKE;
+    cv.height = BAKE;
+    const g = cv.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.filter = `saturate(${sat.toFixed(2)}) brightness(${bright.toFixed(2)})`;
+    g.drawImage(img, 0, 0, BAKE, BAKE);
+    g.filter = 'none';
+    g.globalCompositeOperation = 'source-atop';
+    if (tintAmt > 0.004) {
+      g.globalAlpha = clamp01(tintAmt);
+      g.fillStyle = tint;
+      g.fillRect(0, 0, BAKE, BAKE);
+    }
+    if (fogAmt > 0.004) {
+      g.globalAlpha = clamp01(fogAmt);
+      g.fillStyle = fog;
+      g.fillRect(0, 0, BAKE, BAKE);
+    }
+    if (tone < 0.999) {
+      g.globalAlpha = 1 - tone;
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, BAKE, BAKE);
+    } else if (tone > 1.001) {
+      g.globalAlpha = Math.min(0.55, tone - 1);
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, BAKE, BAKE);
+    }
+    if (glow > 0.001) {
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = clamp01(glow) * 0.55;
+      g.fillStyle = '#ffc063';
+      g.fillRect(0, 0, BAKE, BAKE);
+    }
+    if (this.bakes.size > 1400) this.bakes.clear();
+    this.bakes.set(k, cv);
+    return cv;
+  }
+
+  /* -- drawing ---------------------------------------------------------- */
 
   draw() {
+    if (!this.ready) return;
     const ctx = this.ctx;
-    if (!ctx) return;
-    const t = this.time();
-    const sun = this.sunState();
-    let sunColour = mixC(hexToRgb(t.sun), hexToRgb(this.recipe.sunTintColour), this.recipe.sunTintStrength);
-    if (this.compare) sunColour = mixC(hexToRgb(t.sun), hexToRgb(this.vanilla.sunTintColour), this.vanilla.sunTintStrength);
-
-    const fog = hexToRgb(this.recipe.fogTintColour);
-    const skyTop = mixC(hexToRgb(t.sky[0]), fog, this.recipe.fogTintStrength * 0.3);
-    const skyLow = mixC(hexToRgb(t.sky[1]), fog, this.recipe.fogTintStrength * 0.5);
-    const sky = ctx.createLinearGradient(0, 0, 0, this.height);
-    sky.addColorStop(0, css(skyTop));
-    sky.addColorStop(1, css(skyLow));
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, this.width, this.height);
-
-    // Sun or moon with a soft bloom.
-    const sunX = this.width * 0.76;
-    const sunY = this.height * 0.24 - (t.elevation / 90) * this.height * 0.1;
-    const radius = Math.max(this.width, this.height) * 0.55;
-    const bloom = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, radius);
-    bloom.addColorStop(0, css(sunColour, t.id === 'night' ? 0.28 : 0.5));
-    bloom.addColorStop(0.3, css(sunColour, t.id === 'night' ? 0.07 : 0.14));
-    bloom.addColorStop(1, css(sunColour, 0));
-    ctx.fillStyle = bloom;
-    ctx.fillRect(0, 0, this.width, this.height);
-    ctx.fillStyle = css(t.id === 'night' ? hexToRgb('#e4edff') : sunColour, 0.92);
-    ctx.beginPath();
-    ctx.arc(sunX, sunY, Math.max(6, this.width * 0.012), 0, Math.PI * 2);
-    ctx.fill();
-
-    if (this.compare) {
-      const half = Math.floor(this.width / 2);
+    const W = this.width, H = this.height;
+    if (!W || !H) return;
+    this.clock = this.clock || 0;
+    if (this.compare === 'split') {
+      this.renderVanilla();
+      this.render(ctx, this.recipe, W, H);
       ctx.save();
       ctx.beginPath();
-      ctx.rect(0, 0, half, this.height);
+      ctx.rect(0, 0, W * this.split, H);
       ctx.clip();
-      this.drawWorld(this.vanilla, sun.dir);
+      ctx.drawImage(this.vanilla, 0, 0, W, H);
       ctx.restore();
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(half, 0, this.width, this.height);
-      ctx.clip();
-      this.drawWorld(this.recipe, sun.dir);
-      ctx.restore();
-      ctx.strokeStyle = 'rgba(139,232,218,.5)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(half + 0.5, 0);
-      ctx.lineTo(half + 0.5, this.height);
-      ctx.stroke();
-      this.label('VANILLA', 12, 20, ctx);
-      this.label('YOUR PACK', this.width - 12, 20, ctx, 'right');
+      this.drawSplit(ctx, W, H);
     } else {
-      this.drawWorld(this.recipe, sun.dir);
+      this.render(ctx, this.recipe, W, H);
+    }
+  }
+
+  renderVanilla() {
+    const k = `${this.timeId}|${this.yaw.toFixed(2)}|${this.pitch.toFixed(2)}|${this.zoom.toFixed(2)}|${this.width}x${this.height}`;
+    if (this.vanillaKey === k && this.vanilla) return;
+    if (!this.vanilla || this.vanilla.width !== this.width || this.vanilla.height !== this.height) {
+      this.vanilla = document.createElement('canvas');
+      this.vanilla.width = this.width;
+      this.vanilla.height = this.height;
+    }
+    const g = this.vanilla.getContext('2d');
+    this.render(g, this.vanillaRecipe, this.width, this.height);
+    this.vanillaKey = k;
+  }
+
+  drawSplit(ctx, W, H) {
+    const x = W * this.split;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,.75)';
+    ctx.lineWidth = Math.max(1, this.dpr);
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, H);
+    ctx.stroke();
+    const r = 15 * this.dpr;
+    ctx.beginPath();
+    ctx.arc(x, H * 0.5, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(11,14,19,.82)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.8)';
+    ctx.stroke();
+    ctx.fillStyle = '#eaf2ff';
+    ctx.font = `${Math.round(11 * this.dpr)}px ui-monospace, monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('◀ ▶', x, H * 0.5);
+    ctx.restore();
+  }
+
+  render(ctx, recipe, W, H) {
+    const cam = this.camera();
+    const sun = this.sunState();
+    const t = timeById(this.timeId);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    this.paintSky(ctx, W, H, cam, sun, t);
+    const faces = this.collect(cam, recipe, sun);
+    this.stats.faces = faces.length;
+    this.paintFaces(ctx, faces, cam, recipe, t);
+    this.paintBloom(ctx, faces, recipe);
+    this.paintPost(ctx, W, H, recipe, t);
+  }
+
+  paintSky(ctx, W, H, cam, sun, t) {
+    const sky = t.sky;
+    const g = ctx.createLinearGradient(0, 0, 0, H * 0.92);
+    g.addColorStop(0, sky.top);
+    g.addColorStop(0.52, sky.mid);
+    g.addColorStop(0.86, sky.low);
+    g.addColorStop(1, sky.low);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    // Stars are laid out in screen space with a yaw offset, so orbiting slides
+    // them across the sky instead of losing them above the frame.
+    if (t.stars > 0.02) {
+      const wrap = (v, m) => ((v % m) + m) % m;
+      for (let i = 0; i < 180; i++) {
+        const sx = wrap(rnd(i, 3, 1) * W + this.yaw * 90 * this.dpr, W);
+        const sy = Math.pow(rnd(i, 7, 2), 1.5) * H * 0.72;
+        const twinkle = 0.55 + 0.45 * Math.sin(this.clock * 1.7 + i * 2.1);
+        const size = (0.7 + rnd(i, 11, 3) * 1.6) * this.dpr;
+        ctx.globalAlpha = t.stars * twinkle * 0.95;
+        ctx.fillStyle = i % 6 === 0 ? '#cddfff' : '#ffffff';
+        ctx.beginPath();
+        ctx.arc(sx, sy, size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
     }
 
-    if (this.recipe.shaftStrength > 0) {
-      const haze = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, radius * 1.3);
-      haze.addColorStop(0, css(sunColour, 0.15 * this.recipe.shaftStrength));
-      haze.addColorStop(1, css(sunColour, 0));
+    // The sun, or the moon opposite it, rides across the top of the sky with the
+    // camera yaw so the light source always has something to point at.
+    const azRad = (t.azimuth * Math.PI) / 180;
+    const azRel = Math.atan2(Math.sin(azRad - this.yaw), Math.cos(azRad - this.yaw));
+    if (sun.below || Math.abs(azRel) < 1.55) {
+      const r = (sun.below ? 15 : 20) * this.dpr;
+      const dx = sun.below ? W * (0.76 + Math.sin(this.yaw) * 0.06) : W * (0.5 + Math.sin(azRel) * 0.44);
+      const dy = H * (sun.below ? 0.12 : 0.11);
+      const halo = ctx.createRadialGradient(dx, dy, r * 0.4, dx, dy, r * 9);
+      halo.addColorStop(0, rgba(hexToRgb(t.colour), sun.below ? 0.3 : 0.55));
+      halo.addColorStop(0.35, rgba(hexToRgb(t.colour), 0.13));
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(dx - r * 9, dy - r * 9, r * 18, r * 18);
+      ctx.beginPath();
+      ctx.arc(dx, dy, r, 0, Math.PI * 2);
+      ctx.fillStyle = sun.below ? '#e8f0ff' : '#fff8e6';
+      ctx.fill();
+      if (sun.below) {
+        ctx.globalAlpha = 0.32;
+        ctx.beginPath();
+        ctx.arc(dx - r * 0.35, dy - r * 0.3, r * 0.22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(dx + r * 0.4, dy + r * 0.15, r * 0.16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#c9d8f0';
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // Slow clouds: soft ellipses that drift and never repeat within a minute.
+    const cloudRgb = hexToRgb(sky.cloud);
+    for (let i = 0; i < 7; i++) {
+      const base = rnd(i, 5, 4);
+      const y = H * (0.08 + base * 0.36);
+      const drift = (this.clock * (6 + base * 10) * this.dpr) % (W + 600) - 300;
+      const x = (W * (0.08 + rnd(i, 9, 5) * 0.9) + drift) % (W + 400) - 200;
+      const rx = (90 + base * 150) * this.dpr;
+      const ry = rx * (0.16 + base * 0.08);
+      const cg = ctx.createRadialGradient(x, y, 0, x, y, rx);
+      cg.addColorStop(0, rgba(cloudRgb, 0.16 * (0.4 + base)));
+      cg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = cg;
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = haze;
-      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.translate(x, y);
+      ctx.scale(1, ry / rx);
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // A band of haze where the sky meets the horizon.
+    const haze = ctx.createLinearGradient(0, H * 0.58, 0, H);
+    haze.addColorStop(0, rgba(hexToRgb(sky.low), 0));
+    haze.addColorStop(1, rgba(hexToRgb(sky.low), 0.55));
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, H * 0.58, W, H * 0.42);
+
+    // The island floats: a soft shadow far below it grounds the picture.
+    const ground = this.project([MID + 0.5, -2.4, MID + 0.5], cam);
+    if (ground) {
+      const rx = W * 0.42;
+      const rg = ctx.createRadialGradient(ground[0], ground[1], 0, ground[0], ground[1], rx);
+      rg.addColorStop(0, 'rgba(6,9,16,.34)');
+      rg.addColorStop(1, 'rgba(6,9,16,0)');
+      ctx.fillStyle = rg;
+      ctx.save();
+      ctx.translate(ground[0], ground[1]);
+      ctx.scale(1, 0.22);
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
   }
 
-  drawWorld(r, sunDir) {
-    const ctx = this.ctx;
-    const cam = this.camera();
-    const shadows = this.shadowsFor(r, sunDir);
-    const glow = r.glowStrength + (r.pulseAmount ? r.pulseAmount * (0.5 + 0.5 * Math.sin(this.clock * r.pulseSpeed * 2)) : 0);
-    const fogColour = mixC(hexToRgb(r.fogTintColour), hexToRgb(this.time().sky[1]), 0.4);
-    const items = [];
+  /** Every visible face, sprite and water surface, sorted back to front. */
+  collect(cam, recipe, sun) {
+    const out = [];
+    const shadow = this.shadowsFor(sun);
+    const t = timeById(this.timeId);
+    const veg = recipeRgb(recipe, 'vegetationTint');
+    const tintCol = recipeRgb(recipe, 'tintColour');
+    const tintAmt = recipe.tintStrength;
+    const exposure = t.exposure + (recipe.brightness - 1) * 0.55;
+    const sat = recipe.saturation;
+    const fogRgb = hexToRgb(recipe.fogTintStrength > 0.01 ? recipe.fogTintColour : t.sky.low);
+    const fogHex = `#${fogRgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+    const glowStrength = recipe.glowStrength;
+    const pulse = recipe.pulseAmount > 0
+      ? 1 + Math.sin(this.clock * recipe.pulseSpeed * 2.2) * recipe.pulseAmount * 0.45
+      : 1;
+    const shadowStrength = recipe.shadowStrength;
+    const centre = WORLD.centre;
+    const fogScale = 0.5 * recipe.fogStrength;
 
-    for (const block of WORLD.blocks) {
-      for (const face of Object.keys(FACE_CORNERS)) {
-        const n = FACE_NORMAL[face];
-        const view = cam.normal(n[0], n[1], n[2]);
-        if (view.z >= -0.02) continue;
-        const neighbour = WORLD.kinds.get(`${block.x + n[0]},${block.y + n[1]},${block.z + n[2]}`);
-        if (neighbour && neighbour !== 'water') continue;
-        if (neighbour === 'water' && face !== 'top') continue;
-        const pts = FACE_CORNERS[face].map((c) => cam.project(block.x + c[0], block.y + c[1], block.z + c[2]));
-        items.push({
-          type: 'face',
-          depth: (pts[0].depth + pts[1].depth + pts[2].depth) / 3,
-          pts,
-          block,
-          face,
-          shadowed: face === 'top' && shadows.has(`${block.x},${block.y},${block.z}`),
+    for (const b of WORLD.blocks) {
+      const base = key(b.x, b.y, b.z);
+      const rim = clamp01((Math.hypot(b.x - centre[0] + 0.5, b.z - centre[2] + 0.5) - SIZE * 0.2) / (SIZE * 0.34));
+      const fogAmt = b.kind === 'water' ? 0 : Math.pow(rim, 2.6) * fogScale;
+      const shade = shadow.get(base) ?? 0;
+      const occl = clamp01(1 - (WORLD.tops.get(`${b.x},${b.z}`) - b.y) * 0.035);
+
+      if (b.kind === 'water') {
+        const topOpen = (b.open & 1) !== 0;
+        if (!topOpen && b.y < WATER_LEVEL - 1) continue;
+        const quad = (b.y + 1 >= WATER_LEVEL || topOpen) ? FACES.top : null;
+        if (!quad) continue;
+        const pts = quad.c.map((c) => this.project([b.x + c[0], b.y + c[1], b.z + c[2]], cam));
+        if (pts.some((p) => !p)) continue;
+        const depth = (pts[0][2] + pts[1][2] + pts[2][2] + pts[3][2]) / 4;
+        out.push({
+          kind: 'water', pts, depth, face: 'top', id: b.id,
+          tone: clamp(0.06 + t.ambient * 1.15 + t.strength * 0.8 * Math.max(0, dot(quad.n, sun.dir)), 0.18, 1.25) * exposure,
         });
-      }
-    }
-
-    for (const plant of WORLD.plants) {
-      const base = cam.project(plant.x + 0.5, plant.y, plant.z + 0.5);
-      const top = cam.project(plant.x + 0.5, plant.y + 1.15, plant.z + 0.5);
-      items.push({ type: 'plant', depth: base.depth, base, top, plant });
-    }
-
-    items.sort((a, b) => b.depth - a.depth);
-    const scale = cam.scale;
-
-    for (const item of items) {
-      if (item.type === 'plant') {
-        const image = this.plantTexture(r, item.plant.id, 0.9 + (this.time().ambient - 0.5) * 0.5);
-        if (!image) continue;
-        const w = scale * 0.7;
-        const h = Math.min(scale * 0.95, Math.max(scale * 0.45, item.base.y - item.top.y));
-        const sway = r.plantSway
-          ? Math.sin(this.clock * r.swaySpeed * 2 + item.plant.x * 0.7 + item.plant.z * 0.9) * r.plantSway * scale * 3
-          : 0;
-        ctx.save();
-        ctx.globalAlpha = 0.97;
-        ctx.drawImage(image, item.base.x - w / 2 + sway, item.base.y - h, w, h);
-        ctx.restore();
         continue;
       }
 
-      const { block, face, pts } = item;
-      const light = this.shadeFor(r, face, sunDir, item.shadowed);
-      const spec = BLOCKS[block.kind];
-      const image = this.blockTexture(r, block.kind, face, light, spec.emissive ? glow : 0);
-      if (!image) continue;
+      if (b.plant) {
+        // Plants are upright billboards standing on top of their own block.
+        const cx = b.x + 0.5;
+        const cz = b.z + 0.5;
+        const footY = b.y + 1;
+        const foot = this.project([cx, footY, cz], cam);
+        const tip = this.project([cx, footY + 1, cz], cam);
+        if (foot && tip) {
+          const height = foot[1] - tip[1];
+          const lightHere = Math.max(0, dot([0.35, 0.9, 0.25], sun.dir));
+          const tone = clamp(
+            (t.ambient + t.strength * lightHere) * (1 - shade * shadowStrength * 0.8) * occl, 0.2, 1.35,
+          ) * exposure;
+          out.push({
+            kind: 'plant', x: foot[0], y: foot[1], w: height * 0.74, h: height,
+            depth: foot[2] - 0.6, id: b.plant, face: 'top', tone,
+            sat: recipe.saturation,
+            sway: (b.sway || 0) + this.clock * 0.8,
+            swayAmt: recipe.plantSway * 90 * this.dpr,
+            tint: veg, tintAmt: recipe.vegetationStrength,
+          });
+        }
+      }
 
-      const [p0, p1, p3] = pts;
-      const wave = block.kind === 'water' && r.waterHeight
-        ? Math.sin(this.clock * r.waveSpeed * 1.7 + block.x * 0.9 + block.z * 0.6) * r.waterHeight * scale
-        : 0;
-      const ax = p0.x, ay = p0.y + wave;
-      const bx = p1.x, by = p1.y + wave;
-      const cx = p3.x, cy = p3.y + wave;
-      const ux = bx - ax, uy = by - ay, vx = cx - ax, vy = cy - ay;
-      const lu = Math.hypot(ux, uy) || 1;
-      const lv = Math.hypot(vx, vy) || 1;
-      // A hair of overlap so neighbouring textures never show background seams.
-      const eu = 1 + 0.9 / lu, ev = 1 + 0.9 / lv;
-      const ox = -(ux / lu) * 0.45 - (vx / lv) * 0.45;
-      const oy = -(uy / lu) * 0.45 - (vy / lv) * 0.45;
+      for (const f of FACE_LIST) {
+        if (!(b.open & (1 << f.i))) continue;
+        const nrm = f.n;
+        const centreP = [b.x + 0.5 + nrm[0] * 0.5, b.y + 0.5 + nrm[1] * 0.5, b.z + 0.5 + nrm[2] * 0.5];
+        const toCam = sub(cam.eye, centreP);
+        if (dot(nrm, toCam) <= 0.001) continue;
+        const pts = f.c.map((c) => this.project([b.x + c[0], b.y + c[1], b.z + c[2]], cam));
+        if (pts.some((p) => !p)) continue;
+        const depth = (pts[0][2] + pts[1][2] + pts[2][2] + pts[3][2]) / 4;
+        const lambert = Math.max(0, dot(nrm, sun.dir));
+        let light = t.ambient + t.strength * lambert + (f.i === 0 ? 0.06 : 0) + (f.i === 5 ? 0 : 0);
+        light *= 1 - shade * shadowStrength * 0.78;
+        light *= occl;
+        let tint = tintCol;
+        let tintAmt2 = tintAmt;
+        for (const m of MATERIAL) {
+          if (m.match.includes(b.id)) {
+            const s = recipe[m.strength] || 0;
+            if (s > 0.001) {
+              tint = hexToRgb(recipe[m.tint]);
+              tintAmt2 = s;
+            }
+            break;
+          }
+        }
+        if (t.blockTint) {
+          tint = mixRgb(tint, hexToRgb(t.blockTint.colour), t.blockTint.amount);
+          tintAmt2 = Math.max(tintAmt2, t.blockTint.amount * 0.85);
+        }
+        const emissive = EMISSIVE.has(b.id);
+        const glow = emissive ? clamp01(0.35 + glowStrength * 0.3) * pulse : glowStrength * (emissive ? 0.5 : 0);
+        out.push({
+          kind: 'cube', pts, depth, id: b.id, face: f.i === 0 ? 'top' : 'side',
+          tone: clamp(light, 0.18, 1.18) * exposure,
+          tint, tintAmt: tintAmt2, sat, bright: 1, glow,
+          fog: fogHex, fogAmt, emissive,
+        });
+      }
+    }
+    out.sort((a, b) => b.depth - a.depth);
+    return out;
+  }
 
+  paintFaces(ctx, faces, cam, recipe, t) {
+    const W = this.width, H = this.height;
+    const fogRgb = hexToRgb(t.sky.low);
+    const waterSheen = this.sheen(t, recipe);
+
+    for (const item of faces) {
+      if (item.kind === 'water') {
+        this.paintWater(ctx, item, t, recipe, waterSheen);
+        continue;
+      }
+      if (item.kind === 'plant' || item.kind === 'leaf') {
+        const img = this.bake(item.id, 'top', {
+          sat: item.sat, bright: 1, tint: rgba(item.tint, 1), tintAmt: item.tintAmt || 0,
+          tone: item.tone, glow: 0, fog: '#ffffff', fogAmt: 0,
+        });
+        if (!img) continue;
+        const sway = Math.sin(item.sway) * item.swayAmt;
+        ctx.save();
+        ctx.translate(item.x, item.y);
+        ctx.transform(1, 0, sway / item.h, 1, 0, 0);
+        ctx.drawImage(img, -item.w / 2, -item.h, item.w, item.h);
+        ctx.restore();
+        continue;
+      }
+      const bake = this.bake(item.id, item.face, {
+        sat: item.sat, bright: item.bright, tint: rgba(item.tint, 1), tintAmt: item.tintAmt,
+        tone: item.tone, glow: item.glow, fog: item.fog, fogAmt: item.fogAmt,
+      });
+      if (!bake) continue;
+      const [p0, p1, p2, p3] = item.pts;
+      // Nudge the corners out a hair so neighbouring faces do not show seams.
+      const cx = (p0[0] + p1[0] + p2[0] + p3[0]) / 4;
+      const cy = (p0[1] + p1[1] + p2[1] + p3[1]) / 4;
+      const grow = 0.55 * this.dpr;
+      const push = (p) => {
+        const dx = p[0] - cx, dy = p[1] - cy;
+        const l = Math.hypot(dx, dy) || 1;
+        return [p[0] + (dx / l) * grow, p[1] + (dy / l) * grow];
+      };
+      const a = push(p0), b2 = push(p1), c = push(p3);
+      const sx = (b2[0] - a[0]) / BAKE, sy = (b2[1] - a[1]) / BAKE;
+      const ux = (c[0] - a[0]) / BAKE, uy = (c[1] - a[1]) / BAKE;
       ctx.save();
-      ctx.globalAlpha = block.kind === 'water' ? 0.93 : 1;
-      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      ctx.transform((ux * eu) / BAKE, (uy * eu) / BAKE, (vx * ev) / BAKE, (vy * ev) / BAKE, ax + ox, ay + oy);
-      ctx.drawImage(image, 0, 0, BAKE, BAKE);
+      ctx.setTransform(sx, sy, ux, uy, a[0], a[1]);
+      ctx.drawImage(bake, 0, 0, BAKE - 0.2, BAKE - 0.2);
       ctx.restore();
+    }
+    // Fog-ish rim light along the far edge keeps the island from looking pasted on.
+    const g = ctx.createLinearGradient(0, H * 0.55, 0, H);
+    g.addColorStop(0, rgba(fogRgb, 0));
+    g.addColorStop(1, rgba(fogRgb, 0.06 * recipe.fogStrength));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, H * 0.55, W, H * 0.45);
+  }
 
-      if (block.kind === 'water' && face === 'top') {
-        const sheen = 0.02 + 0.02 * Math.sin(this.clock * 1.6 + block.x * 0.8 + block.z * 0.5);
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, sheen + r.waterStrength * 0.04);
-        ctx.fillStyle = '#cdefff';
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
-        ctx.lineTo(bx + vx, by + vy);
-        ctx.lineTo(cx, cy);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
+  paintWater(ctx, item, t, recipe, sheen) {
+    const [p0, p1, p2, p3] = item.pts;
+    const cx = (p0[0] + p1[0] + p2[0] + p3[0]) / 4;
+    const cy = (p0[1] + p1[1] + p2[1] + p3[1]) / 4;
+    const push = (p) => {
+      const dx = p[0] - cx, dy = p[1] - cy;
+      const l = Math.hypot(dx, dy) || 1;
+      return [p[0] + (dx / l) * 0.5 * this.dpr, p[1] + (dy / l) * 0.5 * this.dpr];
+    };
+    const a = push(p0), b2 = push(p1), c = push(p3);
+    const sx = (b2[0] - a[0]) / BAKE, sy = (b2[1] - a[1]) / BAKE;
+    const ux = (c[0] - a[0]) / BAKE, uy = (c[1] - a[1]) / BAKE;
+    const baseTint = hexToRgb(recipe.waterStrength > 0.01 ? recipe.waterTint : '#3fa2d8');
+    const dusk = clamp01((0.7 - t.strength) / 0.3) * 0.85;
+    const tint = rgba(mixRgb(baseTint, hexToRgb(t.sky.mid), dusk), 1);
+    const bake = this.bake(item.id, 'top', {
+      sat: 1 + recipe.waterStrength * 0.4, bright: 0.92, tint, tintAmt: 0.62 + recipe.waterStrength * 0.4,
+      tone: item.tone, glow: 0, fog: '#ffffff', fogAmt: 0,
+    });
+    if (!bake) return;
+    ctx.save();
+    ctx.globalAlpha = 0.94;
+    ctx.setTransform(sx, sy, ux, uy, a[0], a[1]);
+    ctx.drawImage(bake, 0, 0, BAKE, BAKE);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.06 + recipe.waveHeight * 1.2;
+    const drift = (this.clock * (0.6 + recipe.waveSpeed * 0.5)) % 1;
+    ctx.translate(0, drift * BAKE * 0.5);
+    ctx.drawImage(sheen, 0, 0, BAKE, BAKE);
+    ctx.restore();
 
-      // Fog over the face, in screen space.
-      const fogT = this.fogFor(r, item.depth);
-      if (fogT > 0.02) {
-        ctx.save();
-        // Water already reads as distance, so it takes less fog than the land.
-        ctx.globalAlpha = Math.min(0.7, fogT * (block.kind === 'water' ? 0.45 : 1));
-        ctx.fillStyle = css(fogColour);
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
-        ctx.lineTo(bx + vx, by + vy);
-        ctx.lineTo(cx, cy);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
-
-      if (spec.emissive && glow > 0.15) {
-        const mx = (ax + bx + bx + vx + cx) / 4;
-        const my = (ay + by + by + vy + cy) / 4;
-        const rad = scale * 1.6;
-        const halo = ctx.createRadialGradient(mx, my, 0, mx, my, rad);
-        halo.addColorStop(0, css([1, 0.7, 0.32], Math.min(0.4, 0.1 + glow * 0.12)));
-        halo.addColorStop(1, css([1, 0.7, 0.32], 0));
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = halo;
-        ctx.fillRect(mx - rad, my - rad, rad * 2, rad * 2);
-        ctx.restore();
-      }
+    // Sun glint on the water.
+    const glint = 0.04 + 0.22 * clamp01(Math.sin((t.elevation * Math.PI) / 180) / 0.8);
+    if (glint > 0.05) {
+      const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(24, Math.abs(b2[0] - a[0]) * 1.4));
+      rg.addColorStop(0, rgba(hexToRgb(t.colour), glint));
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = rg;
+      ctx.fillRect(cx - 200, cy - 200, 400, 400);
+      ctx.restore();
     }
   }
 
-  fogFor(r, depth) {
-    // Depth runs roughly -SIZE..SIZE; only the far half picks up haze, and the
-    // fog control scales it rather than flattening the whole island.
-    const norm = Math.min(1, Math.max(0, (depth + SIZE * 0.25) / (SIZE * 1.1)));
-    return Math.pow(norm, 1.7) * Math.min(0.55, 0.08 + r.fogStrength * 0.3);
+  /** A small canvas of moving highlights that is redrawn a few times a second. */
+  sheen(t, recipe) {
+    const stamp = Math.floor(this.clock * 6);
+    if (this._sheenStamp === stamp && this._sheen) return this._sheen;
+    if (!this._sheen) {
+      this._sheen = document.createElement('canvas');
+      this._sheen.width = BAKE;
+      this._sheen.height = BAKE;
+    }
+    const g = this._sheen.getContext('2d');
+    g.clearRect(0, 0, BAKE, BAKE);
+    const phase = this.clock * (0.6 + recipe.waveSpeed * 0.7);
+    for (let i = 0; i < 9; i++) {
+      const y = ((i * 9 + phase * 14) % BAKE + BAKE) % BAKE;
+      const a = 0.1 + 0.12 * Math.sin(phase * 1.3 + i);
+      g.fillStyle = `rgba(255,255,255,${Math.max(0, a)})`;
+      g.fillRect(0, y, BAKE, 1.4);
+    }
+    this._sheenStamp = stamp;
+    return this._sheen;
   }
 
-  label(text, x, y, ctx, align = 'left') {
+  paintBloom(ctx, faces, recipe) {
+    const glows = [];
+    for (const f of faces) {
+      if (f.kind !== 'cube' || !f.emissive) continue;
+      const cx = (f.pts[0][0] + f.pts[2][0]) / 2;
+      const cy = (f.pts[0][1] + f.pts[2][1]) / 2;
+      const w = Math.abs(f.pts[1][0] - f.pts[0][0]) + Math.abs(f.pts[3][1] - f.pts[0][1]);
+      glows.push([cx, cy, Math.max(18 * this.dpr, w * 1.8)]);
+    }
+    if (!glows.length) return;
     ctx.save();
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.textAlign = align;
-    ctx.fillStyle = 'rgba(232,237,245,.62)';
-    ctx.fillText(text, x, y);
+    ctx.globalCompositeOperation = 'lighter';
+    const amount = 0.18 + recipe.glowStrength * 0.22;
+    for (const [x, y, r] of glows) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(255,170,80,${clamp01(amount)})`);
+      g.addColorStop(0.4, `rgba(255,120,40,${clamp01(amount) * 0.35})`);
+      g.addColorStop(1, 'rgba(255,90,20,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
     ctx.restore();
+  }
+
+  paintPost(ctx, W, H, recipe, t) {
+    // Vignette.
+    const vg = ctx.createRadialGradient(W * 0.52, H * 0.48, Math.min(W, H) * 0.32, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(3,6,12,.42)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+    // A soft sun wash over the whole frame, so the light colour reaches the page.
+    if (t.elevation > -10) {
+      const wash = ctx.createLinearGradient(0, 0, W, H);
+      wash.addColorStop(0, rgba(hexToRgb(t.colour), 0.05));
+      wash.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = wash;
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (recipe.pulseAmount > 0.001 && recipe.glowStrength > 0.01) {
+      const pulse = 0.02 + recipe.pulseAmount * 0.03 * (0.5 + 0.5 * Math.sin(this.clock * recipe.pulseSpeed * 2.2));
+      ctx.fillStyle = `rgba(255,150,70,${pulse.toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
   }
 }

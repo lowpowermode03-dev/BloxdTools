@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Music Studio · BloxdTools</title>
+  <meta name="description" content="Write a tune on a piano roll, hear it in the browser, and export Bloxd World Code that plays it with api.playSound.">
+  <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/studio.css">
+  <style>
+    .roll-wrap { position: relative; background: #0b1017; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    #roll { display: block; width: 100%; height: 420px; touch-action: none; cursor: crosshair; }
+    .roll-foot { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 8px 2px 0; }
+    .inst-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .inst { display: flex; align-items: center; gap: 7px; border: 1px solid var(--border); background: #0f151d; color: var(--text); border-radius: 8px; padding: 7px 9px; font: 12px var(--sans); cursor: pointer; text-align: left; }
+    .inst i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+    .inst[aria-pressed="true"] { border-color: #3d6b62; background: #14211f; color: var(--brand); }
+    .inst small { color: var(--muted); font: 9px var(--mono); margin-left: auto; }
+    @media (max-width: 640px) { #roll { height: 320px; } }
+  </style>
+</head>
+<body class="studio-app" data-studio="music">
+  <header class="topbar">
+    <a class="brand" href="../../"><img src="../../assets/logo.svg" width="32" height="32" alt="">BloxdTools <span class="crumb">Music Studio</span></a>
+    <nav><a href="../../">All tools</a><a href="../particles/">Particle Studio</a><a href="../mesh/">Mesh Studio</a><a href="../shaders/">Shader Studio</a><span class="local-badge"><i></i> LOCAL PROCESSING</span></nav>
+  </header>
+
+  <main class="studio-shell">
+    <div class="studio-intro">
+      <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#stack"/></svg><span>CREATE / MUSIC</span></div>
+      <div class="studio-heading">
+        <div>
+          <h1>Music Studio</h1>
+          <p class="lede">Draw a tune on the piano roll, hear it here, then export Bloxd code that plays it in the game with <code>api.playSound</code>. Pitch comes from the playback rate, so every note is a real Bloxd note sound.</p>
+        </div>
+        <div class="studio-actions">
+          <button type="button" class="btn small" id="saveSong">Save tune</button>
+          <button type="button" class="btn primary" id="downloadCode">Export for Bloxd ↗</button>
+        </div>
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="transport">
+        <button type="button" class="btn small" id="play">Play</button>
+        <button type="button" class="btn small ghost" id="stop">Stop</button>
+        <span class="time" id="timeReadout">bar 1 · 0.0s</span>
+        <label class="field" style="margin:0;width:96px"><span>Tempo</span><input id="bpm" type="number" min="40" max="220" step="1" value="110"></label>
+        <label class="field" style="margin:0;width:92px"><span>Bars</span>
+          <select id="bars"><option value="2">2</option><option value="4" selected>4</option><option value="8">8</option></select>
+        </label>
+        <label class="chip" style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px"><input type="checkbox" id="loop" checked> Loop</label>
+        <span class="spacer"></span>
+        <button type="button" class="btn tiny" id="clear">Clear notes</button>
+      </div>
+      <div class="roll-wrap">
+        <canvas id="roll" aria-label="Piano roll. Click or drag to add and remove notes."></canvas>
+      </div>
+      <div class="roll-foot">
+        <span class="pill" id="noteCount">0 notes</span>
+        <span class="pill" id="songLength">0.0s</span>
+        <span class="hint" style="font-size:11px;color:var(--muted)">Click or drag on the roll to place notes · click a note to remove it</span>
+      </div>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <div class="workbench" style="grid-template-columns:minmax(0,1fr) minmax(300px,360px)">
+      <section class="card code-card" aria-labelledby="codeTitle">
+        <div class="code-head">
+          <div><span class="eyebrow">OUTPUT</span><h2 id="codeTitle">Bloxd code</h2></div>
+          <div class="code-actions">
+            <span class="pill" id="codeSize">0 characters</span>
+            <span class="pill" id="codeLines">0 lines</span>
+            <button type="button" class="btn small" id="copyCode">Copy</button>
+          </div>
+        </div>
+        <div class="code-tabs" id="codeTabs" role="tablist" aria-label="Where the code goes">
+          <button type="button" data-target="block" aria-selected="true">Code block</button>
+          <button type="button" data-target="world" aria-selected="false">World Code</button>
+        </div>
+        <div class="warn-list" id="codeWarnings" aria-live="polite"></div>
+        <pre class="code-out" id="codeOut" tabindex="0" aria-label="Generated Bloxd code"></pre>
+        <div class="code-foot">
+          <p>Bloxd has no custom-song API. Every note is a game note sound plus a playback rate of <code>2^((midi − 60) / 12)</code>, so <code>1</code> is C4 and <code>2</code> is C5.</p>
+          <p>Paste into a <code>.js</code> file in World Code (<b>F8</b>), or into a code block to play it on a click.</p>
+        </div>
+      </section>
+
+      <aside class="side-col">
+        <section class="card" aria-labelledby="instTitle">
+          <div class="card-head">
+            <div><span class="eyebrow">INSTRUMENTS</span><h2 id="instTitle">Sound</h2></div>
+          </div>
+          <div class="inst-grid" id="instGrid" role="group" aria-label="Instrument"></div>
+          <p class="hint" style="font-size:11px;color:var(--muted);margin:10px 0 0">These are the game's own note sounds: <code>harp_pling</code>, <code>bass</code>, <code>bassattack</code>, <code>sonarBeep</code>, <code>trumpetNote1</code>, <code>snare</code>, <code>hat</code> and <code>bd</code>.</p>
+        </section>
+        <section class="card" aria-labelledby="tuneTitle">
+          <div class="card-head">
+            <div><span class="eyebrow">EXAMPLES</span><h2 id="tuneTitle">Start from a tune</h2></div>
+          </div>
+          <div class="preset-strip" id="presetList"></div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

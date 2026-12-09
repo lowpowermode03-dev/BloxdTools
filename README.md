@@ -4,8 +4,10 @@
 a small suite of tools that each run entirely in your browser: a **Schematic Converter**
 (Minecraft ⇄ Bloxd), a **Bloxd Replay Extractor**, a **Map Painter** and a **Block
 Explorer**, plus coordinate and material calculators, an **Image → Schematic** converter,
-a **3D Voxel Studio** and a no-code **Shader Studio**. Build tools are client-side: no
-uploads or build step. Update notifications use a private server endpoint.
+a **3D Voxel Studio**, a no-code **Shader Studio**, and a set of Bloxd studios for
+**meshes, animation, particles and music** that export code you can paste into a world.
+Build tools are client-side: no uploads or build step. Update notifications use a
+private server endpoint.
 
 ## Tools
 
@@ -102,6 +104,74 @@ the API v5 hooks for you.
 The generator (`generator.js`) is pure and covered by the Node suite: it only emits
 the hooks a recipe changes and checks that every constant it references exists.
 `preview.js` never compiles WGSL; it is an approximation for feedback.
+
+### Mesh Studio — `tools/mesh/`
+
+Build a Bloxd mesh entity out of parts and get the code that spawns it in world.
+A part is a colour box, a real Bloxd block, or a person; parts can be grouped so a
+whole rig moves together. The 3D viewport (`assets/mesh3d.js`) is a small Canvas 2D
+renderer — drag to orbit, scroll to zoom — and the inspector handles position,
+rotation, size, colour, emissive parts, block choice and the person pose.
+
+- **Four presets** (sword, robot, present, torch) that show boxes, blocks, groups
+  and people in one scene.
+- **Keyframes on the part itself**, so a static model and an animated one are the
+  same file: move a part, press a key, and the exporter writes the track.
+- **Export targets** for a code block, world code, or world code plus a callable
+  function, at 0.01 / 0.05 / 0.1 precision. The output uses
+  `api.attemptCreateMeshEntity`, `api.updateMeshEntity` and `api.deleteMeshEntity`,
+  and warns before it passes 16,000 characters or 500 lines.
+- **Save and load** the scene as JSON, so a model can be reopened later.
+
+The maths (`assets/mesh-core.js`) is pure and unit-tested: quaternion rotation,
+keyframe easing, world-space resolution through groups, and the generated code
+compiling down to a flat list of parts plus one track per node.
+
+### Animation Studio — `tools/animation/`
+
+The same model as Mesh Studio, with the timeline in front — scrub the playhead,
+turn the model over, key a pose, and choose how each key eases into the next
+(linear, smooth, ease in, ease out, hold). The viewport shows the model at the
+current time, so a loop can be checked before it ships.
+
+- Keys are stored per node with time, position, rotation, size and an ease, and
+  the exporter writes the interpolation into the generated code — the world runs
+  the same curve the timeline draws.
+- Loop, duration and precision are export options; the code block target bakes
+  time 0 into a block's `thisPos`.
+- Scrub without rebuilding: the timeline reads resolved poses, only the export
+  walks the whole scene.
+
+### Particle Studio — `tools/particles/`
+
+Design a particle effect with one or more emitters and export the code that plays
+it in game. Each emitter picks a Bloxd effect texture (flame, smoke, spark, glow,
+bubble, heart, star, note), a shape (burst, ring, column, dome, disc), a rate,
+count, lifetime, speed, size, gravity and a two-stop colour ramp.
+
+- The 3D preview steps the same particles the exporter describes, so motion,
+  spread and colour are visible while tuning; presets cover campfire, fountain,
+  portal and sparkle.
+- Export writes **one `api.playParticleEffect` call per particle** with
+  `pos1 === pos2` and `manualEmitCount: 1`, which is what Bloxd needs for a
+  precise burst, plus a `tick` driver that repeats the pattern.
+- Every emitter is written with real gradient and blend fields, and the studio
+  stops you before the file passes the world-code character limit.
+
+### Music Studio — `tools/music/`
+
+Write a tune on a piano roll and export it as Bloxd note sounds. Click a cell to
+place a note, drag to paint runs, and pick one of the eight in-game instruments
+(`harp_pling`, `bass`, `bassattack`, `sonarBeep`, `trumpetNote1`, `snare`, `hat`,
+`bd`). The page plays the song back through Web Audio while you edit.
+
+- Pitch becomes the playback rate — `rate = 2^((midi - 60) / 12)`, clamped to
+  0.5–4 — so C4 is 1.0 and every octave doubles, exactly what
+  `api.playSound(playerId, name, volume, rate)` expects.
+- Tempo, bars and looping are song settings; the export writes `SONG`,
+  `SONG_LEN`, `SONG_LOOP` and a `songPlay(playerId)` driver that schedules notes
+  from a `tick`.
+- Presets (including a short fanfare) double as readable examples of the format.
 
 ### Calculators — `tools/coords/` and `tools/stack/`
 
