@@ -4,7 +4,7 @@
 a small suite of tools that each run entirely in your browser: a **Schematic Converter**
 (Minecraft ⇄ Bloxd), a **Bloxd Replay Extractor**, a **Map Painter** and a **Block
 Explorer**, plus coordinate and material calculators, an **Image → Schematic** converter
-and a **3D Voxel Studio**. Everything is client-side: no servers, no uploads, no build step.
+and a **3D Voxel Studio**. Build tools are client-side: no uploads or build step. Update notifications use a private server endpoint.
 
 ## Tools
 
@@ -108,15 +108,31 @@ tests/                   ← fixture data + test runner
 
 ## Build update monitor
 
-`tools/monitor/` displays the public build update report from the configured
-Bloxd-Build-Monitor repository without executing its code. It refreshes every
-five minutes while visible. GitHub API rate limits may delay checks.
+`tools/monitor/` displays public reports and a read-only, revision-pinned frontend
+code browser for archived main files and JS/CSS chunks. It never executes archived
+code. Large source files are fetched only on request, with an 8 MB viewer limit.
 
-`.github/workflows/build-updates.yml` polls every 15 minutes (GitHub schedules
-can be delayed). It sends Discord messages only after the report changes;
-the first successful run establishes a silent baseline. The webhook is held
-in the `DISCORD_WEBHOOK_URL` GitHub Actions secret, never in browser code.
-The workflow must be on the default branch for scheduled runs to activate.
-Cached notification state prevents repeat posts; cache eviction resets the
-baseline. Delivery and state saving are not transactional, so a runner failure
-after delivery can cause a duplicate notification.
+All tool index pages and the homepage load `assets/monitor-check.js`. Visible
+visitors trigger `POST /api/build-monitor` every five minutes. No visitors means
+no checks. The server reads only the fixed upstream report and never accepts
+client-provided messages or webhook URLs. A private Vercel Blob file with conditional writes permits
+one check globally per five minutes, including across serverless instances.
+The first check establishes a silent baseline; later report changes post to Discord.
+GitHub rate limits and provider/network errors may delay delivery. A crash after
+Discord accepts a message but before state is saved can cause a later duplicate.
+
+Private setup (not yet provisioned):
+1. Connect a private Vercel Blob store to the existing Vercel project. This
+   provides `BLOB_READ_WRITE_TOKEN` for one tiny shared state file—no database.
+2. Set the server environment variable `DISCORD_WEBHOOK_URL` (use a rotated webhook).
+3. Redeploy. Until configured, the endpoint returns 503 without sending messages.
+
+The Blob token and webhook must never be included in static/browser files.
+There is no Supabase dependency or database. Allowed browser origins are
+explicitly listed in the endpoint; an optional `MONITOR_ALLOWED_ORIGIN` adds one.
+Origin checks do not authenticate non-browser clients; the atomic global gate
+also bounds those requests. The old GitHub workflow is manual-only now, and is
+not needed for the visitor-triggered monitor. Do not run both notification paths.
+
+All existing tools remain client-side. Discord notifications are the exception
+and require the private server endpoint plus durable state.

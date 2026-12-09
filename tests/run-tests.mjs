@@ -349,5 +349,34 @@ console.log('\n[12] image → schematic pipeline');
   }
 }
 
+// [14] Visitor-triggered monitor: fixture-only HTTP and state adapters.
+{
+  const { checkBuild } = await import('../server/build-monitor.js');
+  const { createHash } = await import('node:crypto');
+  const digest = text => createHash('sha256').update(text).digest('hex');
+  let hash=null, locked=false, reports='fixture build A', posts=[], done=0;
+  const store={claim:async()=>locked?null:{hash},finish:async(_,next)=>{hash=next;done++;}};
+  const fetcher=async(url,opts)=>{
+    if(opts?.method==='POST'){posts.push(JSON.parse(opts.body));return new Response('{}');}
+    return new Response(reports);
+  };
+  const args={store,fetcher,webhook:'https://discord.com/api/webhooks/fixture/fixture'};
+  check('monitor baseline is silent',(await checkBuild(args)).status==='baseline' && posts.length===0);
+  check('monitor unchanged is silent',(await checkBuild(args)).status==='unchanged' && posts.length===0);
+  reports='fixture build B';
+  check('monitor new report notifies',(await checkBuild(args)).status==='notified' && posts.length===1);
+  check('monitor saves latest hash',hash===digest(reports));
+  check('monitor disables Discord mentions',posts[0].allowed_mentions.parse.length===0);
+  locked=true;
+  check('monitor gate skips check',(await checkBuild(args)).status==='recently-checked');
+  locked=false;reports='fixture build C';const before=done;
+  try{await checkBuild({...args,fetcher:async(_,o)=>new Response(o?.method==='POST'?'error':reports,{status:o?.method==='POST'?500:200})});}catch{}
+  check('monitor failed delivery preserves previous state',done===before && hash===digest('fixture build B'));
+  const handler=(await import('../api/build-monitor.js')).default;
+  const res={setHeader(){},status(n){this.code=n;return this;},json(data){this.data=data;return this;}};
+  await handler({method:'GET',headers:{}},res);check('monitor endpoint rejects GET',res.code===405);
+  await handler({method:'POST',headers:{origin:'https://untrusted.invalid'}},res);check('monitor endpoint rejects foreign origin',res.code===403);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
