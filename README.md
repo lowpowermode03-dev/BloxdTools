@@ -126,13 +126,19 @@ textures for) or a person; parts can be grouped so a whole rig moves together.
 - **Undo, redo and shortcuts.** `Ctrl+Z` / `Ctrl+Y`, `Ctrl+D` duplicate,
   `Ctrl+S` save; `W` `E` `R` switch the handles, `K` keys the part, `Delete`
   removes it, `Shift+Delete` removes the key, arrows step the time and lift the
-  part, `F` centres the view.
+  part, `F` centres the view (on the selection when there is one), `?` opens the
+  shortcut list. Double-click a row in the model tree to frame that part.
+- **A stage you can quiet down.** The grid toggle clears the ground lines, zen
+  mode hides both side rails for a full-width model, and the hints fade out once
+  you start dragging.
 - **Export three ways** — World Code, a code block, or World Code plus a callable
   function — at three precisions, with a live character and line meter against
   Bloxd's 16,000 / 500 limits.
 
 Models autosave to this browser, save and open as JSON files, and *Share link*
-puts the whole model in the URL so it can be sent to someone else. The maths
+puts the whole model in the URL so it can be sent to someone else. *Save* also
+files the model under *Models* — a library kept in this browser, capped at 24
+entries, with a thumbnail of each scene. The maths
 (`assets/mesh-core.js`) stays pure and unit-tested: quaternions, easing, groups and
 the generated code.
 
