@@ -535,6 +535,21 @@ console.log('\n[12] image → schematic pipeline');
   check('mesh code counts its parts', world.parts === 1);
   check('mesh code stays inside the Bloxd limits', PRESETS.every((preset) => { const out = generateCode(preset.build()); return out.chars <= LIMITS.chars && out.lines <= LIMITS.lines && !out.over; }));
   check('mesh presets all carry parts', PRESETS.every((preset) => preset.build().nodes.length > 1));
+  const presents = PRESETS.filter((p) => p.id.startsWith('present-'));
+  check('seven presents ship as examples', presents.length === 7);
+  check('every present is six boxes: body, lid, two ribbons, two bows', presents.every((p) => {
+    const nodes = p.build().nodes;
+    return nodes.length === 6 && nodes.every((n) => n.type === 'Box') && nodes.filter((n) => /bow/i.test(n.name)).length === 2;
+  }));
+  check('presents carry no keys, so they stand still', presents.every((p) => p.build().nodes.every((n) => !n.keys || n.keys.length === 0)));
+  check('presents stand on the floor', presents.every((p) => p.build().nodes.every((n) => n.pos[1] - n.size[1] / 2 >= -0.001)));
+  check('present sizes follow the classic set', (() => {
+    const byId = Object.fromEntries(presents.map((p) => [p.id, p.build().nodes[0].size]));
+    const near = (a, b) => Math.abs(a - b) < 1e-6;
+    return near(byId['present-red'][0], 0.5) && near(byId['present-green'][1], 1.25) && near(byId['present-blue'][0], 0.9)
+      && near(byId['present-gold'][0], 3) && near(byId['present-purple'][0], 4) && near(byId['present-orange'][1], 7) && near(byId['present-turquoise'][0], 6);
+  })());
+  check('every present export fits a code block', presents.every((p) => generateCode(p.build(), {target: 'block'}).chars <= LIMITS.chars));
 }
 
 // Particle Studio: shapes, the preview stepper and the playParticleEffect export.

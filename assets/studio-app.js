@@ -1,875 +1,934 @@
-// The editor behind Mesh Studio and Animation Studio.
+// Mesh Studio and Animation Studio: the same build tool with two front doors.
 //
-// One controller, two tools: Mesh Studio is the building desk (parts, groups,
-// materials, first pose), Animation Studio is the timeline desk (keys, easing,
-// playback, loop). Both use the same model, the same 3D view and the same Bloxd
-// exporter, so a model made in one opens in the other.
+// Left: what goes into the model (colour boxes, any textured block, people,
+// groups). Middle: the 3D view with move / turn / resize handles and the
+// timeline. Right: the inspector for whatever is selected. The model, the
+// view and the timeline all read one scene object, so a drag in the view, a
+// number typed in the inspector and a key on the timeline are the same edit.
+import {MeshView, useBlockNames} from './mesh3d.js';
+import {BLOCK_NAMES} from './block-names.js';
 import {
-  BLOCKS, EASES, MESH_TYPES, POSES, PRESETS, LIMITS, PRECISIONS,
-  cloneScene, easeCode, generateCode, hasKey, newGroup, newPart, newScene,
-  orderedNodes, poseAt, removeKey, sceneEnd, setKey,
+  newScene, newPart, newGroup, cloneScene, setKey, hasKey, removeKey, poseAt,
+  sceneEnd, resolve, generateCode, PRESETS, EASES, POSES, LIMITS, PRECISIONS,
+  quatRotate,
 } from './mesh-core.js';
-import {MeshView} from './mesh3d.js';
 
-const $ = (id) => document.getElementById(id);
-const mode = document.body.dataset.studio === 'anim' ? 'anim' : 'mesh';
-const STORE = mode === 'anim' ? 'bloxdtools.anim.scene.v1' : 'bloxdtools.mesh.scene.v1';
-const fmt = (n, d = 2) => (Math.round(n * 100) / 100).toFixed(d).replace(/\.?0+$/, '') || '0';
+const STUDIO = document.body.dataset.studio === 'animation' ? 'Animation Studio' : 'Mesh Studio';
+const AUTOSAVE = 'bloxdtools.mesh.autosave';
+const EASE_OPTIONS = EASES;
 
-let scene = null;
-let selected = null;
-let time = 0;
-let playing = false;
-let target = 'world';
-let codeFile = 'world';
-let history = [];
-let future = [];
-let view = null;
+useBlockNames(BLOCK_NAMES);
 
 /* ------------------------------------------------------------------ state */
 
-let lastSnap = 0;
-function snapshotThrottled() {
-  if (performance.now() - lastSnap < 700) return;
-  lastSnap = performance.now();
-  snapshot();
-}
+let idCounter = 0;
+const nextId = (p) => { idCounter += 1; return `${p}${idCounter.toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`; };
+
+const state = {
+  scene: newScene({ name: STUDIO === 'Animation Studio' ? 'Untitled animation' : 'Untitled model' }),
+  selected: null,
+  time: 0,
+  playing: false,
+  loop: true,
+  mode: 'translate',
+  snap: false,
+  px: 110,
+  history: [],
+  future: [],
+  snapshot: null,
+  folded: { add: false, model: false, look: false, shape: false, place: false, keys: false },
+};
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+const nodeById = (id) => state.scene.nodes.find((n) => n.id === id);
+const selectedNode = () => nodeById(state.selected);
+const partsOf = () => state.scene.nodes.filter((n) => n.kind === 'part');
+const duration = () => Math.max(1, Math.round(sceneEnd(state.scene) * 100) / 100);
+
+/* -------------------------------------------------------------- history */
 
 function snapshot() {
-  history.push(JSON.stringify(scene));
-  if (history.length > 40) history.shift();
-  future = [];
+  if (state.snapshot === null) state.snapshot = JSON.stringify(state.scene);
 }
-
+function commit() {
+  if (state.snapshot !== null) {
+    const now = JSON.stringify(state.scene);
+    if (now !== state.snapshot) {
+      state.history.push(state.snapshot);
+      if (state.history.length > 80) state.history.shift();
+      state.future.length = 0;
+    }
+    state.snapshot = null;
+  }
+  autosave();
+  refresh();
+}
+function mutate(fn) {
+  snapshot();
+  fn();
+  commit();
+}
 function undo() {
-  if (!history.length) return;
-  future.push(JSON.stringify(scene));
-  scene = JSON.parse(history.pop());
-  selected = scene.nodes.some((n) => n.id === selected) ? selected : scene.nodes[0]?.id || null;
-  refresh('Undone.');
+  if (!state.history.length) return;
+  state.future.push(JSON.stringify(state.scene));
+  state.scene = JSON.parse(state.history.pop());
+  if (!nodeById(state.selected)) state.selected = null;
+  autosave();
+  refresh();
 }
-
 function redo() {
-  if (!future.length) return;
-  history.push(JSON.stringify(scene));
-  scene = JSON.parse(future.pop());
-  refresh('Redone.');
+  if (!state.future.length) return;
+  state.history.push(JSON.stringify(state.scene));
+  state.scene = JSON.parse(state.future.pop());
+  if (!nodeById(state.selected)) state.selected = null;
+  autosave();
+  refresh();
 }
 
-function save() {
-  try {
-    localStorage.setItem(STORE, JSON.stringify(scene));
-  } catch {
-    /* private mode: the model still works, it just is not remembered */
+function autosave() {
+  try { localStorage.setItem(AUTOSAVE, JSON.stringify(state.scene)); } catch { /* private mode */ }
+}
+
+/* ----------------------------------------------------------------- view */
+
+const view = new MeshView($('#view'), {
+  onSelect: (id) => { state.selected = id; refresh(); },
+  onDragStart: () => snapshot(),
+  onChange: () => { paintInspectorValues(); paintTimeline(); },
+  onCommit: (kind) => { commit(); flash(kind === 'move' ? 'Moved' : kind === 'rotate' ? 'Turned' : 'Resized'); },
+});
+view.observeSize();
+
+/* ------------------------------------------------------------ selection */
+
+function select(id, { reveal = true } = {}) {
+  state.selected = id;
+  view.setSelected(id);
+  if (reveal) {
+    const row = $(`.model-row[data-id="${id}"]`);
+    row?.scrollIntoView({ block: 'nearest' });
   }
+  paintModel();
+  paintInspector();
+  paintTimeline();
 }
 
-function restore() {
-  try {
-    const raw = localStorage.getItem(STORE);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return parsed?.nodes?.length ? parsed : null;
-  } catch {
-    return null;
-  }
-}
+/* --------------------------------------------------------------- scene */
 
-const nodeById = (id) => scene.nodes.find((n) => n.id === id);
-const selectedNode = () => nodeById(selected);
-
-/* ------------------------------------------------------------------- view */
-
-function initView() {
-  view = new MeshView($('view'), {
-    onSelect: (id) => {
-      selected = id;
-      buildTree();
-      buildInspector();
-      buildTimeline();
-      view.setSelected(id);
-    },
-    onBackground: () => {
-      selected = null;
-      buildTree();
-      buildInspector();
-      buildTimeline();
-      view.setSelected(null);
-    },
-    onDrag: (id, dx, dy, shift) => {
-      const node = nodeById(id);
-      if (!node) return;
-      snapshotThrottled();
-      const scale = (0.0045 * view.dist) / 9;
-      const yaw = view.yaw;
-      if (shift) {
-        node.pos[1] = Math.max(-2, node.pos[1] - dy * scale);
-      } else {
-        node.pos[0] += (dx * Math.cos(yaw) - dy * Math.sin(yaw)) * scale;
-        node.pos[2] += (dx * Math.sin(yaw) + dy * Math.cos(yaw)) * scale;
-      }
-      node.pos = node.pos.map((v) => Math.round(v * 100) / 100);
-      buildInspector();
-      save();
-      view.setScene(scene);
-    },
+function addPart(part, { name } = {}) {
+  mutate(() => {
+    state.scene.nodes.push(part);
+    if (name) part.name = name;
   });
-  view.setScene(scene);
-  view.start();
+  select(part.id);
+  return part;
 }
 
-/* ------------------------------------------------------------------- tree */
-
-function treeRows() {
-  const rows = [];
-  const walk = (parent, depth) => {
-    for (const node of scene.nodes.filter((n) => n.parent === parent)) {
-      rows.push({node, depth});
-      if (node.kind === 'group') walk(node.id, depth + 1);
-    }
-  };
-  walk(null, 0);
-  for (const node of scene.nodes) if (!rows.some((r) => r.node === node)) rows.push({node, depth: 0});
-  return rows;
-}
-
-function buildTree() {
-  const tree = $('tree');
-  tree.innerHTML = '';
-  for (const {node, depth} of treeRows()) {
-    const row = document.createElement('div');
-    row.className = 'tree-row' + (depth ? ' child' : '');
-    row.setAttribute('role', 'button');
-    row.tabIndex = 0;
-    row.setAttribute('aria-selected', String(node.id === selected));
-    const swatch = document.createElement('span');
-    swatch.className = 'swatch';
-    swatch.style.background = node.kind === 'group' ? '#3a4a5e' : node.type === 'BloxdBlock' ? '#6f8fb0' : node.colour;
-    const name = document.createElement('span');
-    name.className = 'name';
-    name.textContent = node.name;
-    const kind = document.createElement('span');
-    kind.className = 'kind';
-    kind.textContent = node.kind === 'group' ? 'GROUP' : node.type === 'BloxdBlock' ? 'BLOCK' : node.type === 'Person' ? 'PERSON' : 'BOX';
-    row.append(swatch, name, kind);
-    if (node.kind === 'part' || node.kind === 'group') {
-      const x = document.createElement('button');
-      x.className = 'x';
-      x.type = 'button';
-      x.title = 'Delete';
-      x.textContent = '×';
-      x.addEventListener('click', (e) => {
-        e.stopPropagation();
-        deleteNode(node.id);
-      });
-      row.append(x);
-    }
-    row.addEventListener('click', () => {
-      selected = node.id;
-      buildTree();
-      buildInspector();
-      buildTimeline();
-      view.setSelected(node.id);
-    });
-    tree.append(row);
-  }
-  $('viewStats').textContent = `${scene.nodes.filter((n) => n.kind === 'part').length} parts · ${scene.nodes.filter((n) => n.kind === 'group').length} groups`;
-}
-
-/* -------------------------------------------------------------- inspector */
-
-function field(label, input, valueId) {
-  const wrap = document.createElement('div');
-  wrap.className = 'field';
-  const lab = document.createElement('label');
-  lab.textContent = label;
-  if (valueId) {
-    const val = document.createElement('span');
-    val.className = 'val';
-    val.id = valueId;
-    lab.append(val);
-  }
-  wrap.append(lab);
-  const holder = document.createElement('div');
-  holder.append(input);
-  wrap.append(holder);
-  return wrap;
-}
-
-function numberRow(node, axis, prop, step = 0.05, min = -12, max = 12) {
-  const row = document.createElement('div');
-  row.className = 'row';
-  axis.forEach((ax, i) => {
-    const input = document.createElement('input');
-    input.type = 'number';
-    input.step = String(step);
-    input.min = String(min);
-    input.max = String(max);
-    input.value = fmt(node[prop][i]);
-    input.setAttribute('aria-label', `${prop} ${ax}`);
-    input.addEventListener('input', () => {
-      const v = Number(input.value);
-      if (!Number.isFinite(v)) return;
-      snapshot();
-      node[prop][i] = v;
-      save();
-      view.setScene(scene);
-      if (prop === 'size') view.setScene(scene);
-    });
-    row.append(input);
+function addBox() {
+  const p = newPart({
+    id: nextId('p'), name: `Box ${partsOf().length + 1}`, type: 'Box',
+    pos: [0, 1, 0], size: [1, 1, 1], colour: '#8be8da',
   });
-  return row;
+  addPart(p);
+  flash('Colour box added');
 }
 
-function buildInspector() {
-  const body = $('inspectorBody');
-  const title = $('inspectorTitle');
-  body.innerHTML = '';
-  const node = selectedNode();
-  if (!node) {
-    title.textContent = 'Nothing picked';
-    const p = document.createElement('p');
-    p.className = 'empty';
-    p.textContent = 'Pick a part in the list or click it in the view. Add a box to start.';
-    body.append(p);
-    return;
-  }
-  title.textContent = node.name;
-
-  // Name.
-  const nameInput = document.createElement('input');
-  nameInput.type = 'text';
-  nameInput.value = node.name;
-  nameInput.maxLength = 28;
-  nameInput.addEventListener('input', () => {
-    node.name = nameInput.value.slice(0, 28);
-    title.textContent = node.name;
-    buildTree();
-    save();
+function addBlock(name) {
+  const p = newPart({
+    id: nextId('p'), name, type: 'BloxdBlock', blockName: name,
+    pos: [0, 1, 0], size: [1, 1, 1], colour: '#8b98a8',
   });
-  body.append(field('Name', nameInput));
+  addPart(p);
+  flash(`${name} added`);
+}
 
-  if (node.kind === 'part') {
-    const type = document.createElement('select');
-    for (const t of MESH_TYPES) {
-      const o = document.createElement('option');
-      o.value = t.id;
-      o.textContent = t.label;
-      o.selected = t.id === node.type;
-      type.append(o);
-    }
-    type.addEventListener('change', () => {
-      snapshot();
-      node.type = type.value;
-      node.name = node.name || type.value;
-      save();
-      buildInspector();
-      buildTree();
-      view.setScene(scene);
-    });
-    body.append(field('Part type', type));
-  }
-
-  const posField = document.createElement('div');
-  posField.className = 'field';
-  const posLabel = document.createElement('label');
-  posLabel.textContent = 'Position (blocks)';
-  posField.append(posLabel, numberRow(node, ['X', 'Y', 'Z'], 'pos'));
-  body.append(posField);
-
-  const rotField = document.createElement('div');
-  rotField.className = 'field';
-  const rotLabel = document.createElement('label');
-  rotLabel.textContent = 'Turn (degrees)';
-  rotField.append(rotLabel, numberRow(node, ['X', 'Y', 'Z'], 'rot', 5, -360, 360));
-  body.append(rotField);
-
-  if (node.kind === 'part' && node.type !== 'Person') {
-    const sizeField = document.createElement('div');
-    sizeField.className = 'field';
-    const sizeLabel = document.createElement('label');
-    sizeLabel.textContent = 'Size (blocks)';
-    sizeField.append(sizeLabel, numberRow(node, ['W', 'H', 'D'], 'size', 0.05, 0.05, 12));
-    body.append(sizeField);
-  }
-  if (node.kind === 'part' && node.type === 'Person') {
-    const scale = document.createElement('input');
-    scale.type = 'number';
-    scale.min = '0.2';
-    scale.max = '4';
-    scale.step = '0.05';
-    scale.value = fmt(node.size[0]);
-    scale.addEventListener('input', () => {
-      const v = Number(scale.value);
-      if (!Number.isFinite(v)) return;
-      snapshot();
-      node.size = [v, v, v];
-      save();
-      view.setScene(scene);
-    });
-    body.append(field('Person scale', scale));
-    const pose = document.createElement('select');
-    for (const p of POSES) {
-      const o = document.createElement('option');
-      o.value = p;
-      o.textContent = p;
-      o.selected = p === node.pose;
-      pose.append(o);
-    }
-    pose.addEventListener('change', () => {
-      snapshot();
-      node.pose = pose.value;
-      save();
-      view.setScene(scene);
-    });
-    body.append(field('Pose', pose));
-  }
-
-  if (node.kind === 'part' && node.type === 'Box') {
-    const colour = document.createElement('input');
-    colour.type = 'color';
-    colour.value = node.colour;
-    colour.addEventListener('input', () => {
-      node.colour = colour.value;
-      save();
-      buildTree();
-      view.setScene(scene);
-    });
-    body.append(field('Colour', colour));
-    const em = document.createElement('label');
-    em.className = 'chip';
-    em.style.display = 'inline-flex';
-    em.style.gap = '7px';
-    em.style.alignItems = 'center';
-    const box = document.createElement('input');
-    box.type = 'checkbox';
-    box.checked = !!node.emissive;
-    box.addEventListener('change', () => {
-      node.emissive = box.checked;
-      save();
-      view.setScene(scene);
-    });
-    em.append(box, document.createTextNode('Glows in the dark'));
-    const holder = document.createElement('div');
-    holder.className = 'field';
-    holder.append(em);
-    body.append(holder);
-  }
-
-  if (node.kind === 'part' && node.type === 'BloxdBlock') {
-    const sel = document.createElement('select');
-    for (const b of BLOCKS) {
-      const o = document.createElement('option');
-      o.value = b.name;
-      o.textContent = b.name;
-      o.selected = b.name === node.blockName;
-      sel.append(o);
-    }
-    sel.addEventListener('change', () => {
-      snapshot();
-      node.blockName = sel.value;
-      save();
-      view.setScene(scene);
-    });
-    body.append(field('Block', sel));
-  }
-
-  // Keyframes at the playhead.
-  const keyField = document.createElement('div');
-  keyField.className = 'field';
-  const keyLabel = document.createElement('label');
-  keyLabel.textContent = `Keyframe at ${time.toFixed(2)}s`;
-  keyField.append(keyLabel);
-  const keyRow = document.createElement('div');
-  keyRow.className = 'row';
-  const keyBtn = document.createElement('button');
-  keyBtn.type = 'button';
-  keyBtn.className = 'btn small';
-  keyBtn.textContent = hasKey(node, time) ? 'Update key' : 'Add key';
-  keyBtn.addEventListener('click', () => {
-    snapshot();
-    setKey(scene, node, time, null, 'smooth');
-    save();
-    buildTimeline();
-    buildInspector();
+function addPerson() {
+  const p = newPart({
+    id: nextId('p'), name: `Person ${partsOf().length + 1}`, type: 'Person',
+    pos: [0, 1, 0], size: [1, 2, 0.5], pose: 'standing', skin: 'default',
   });
-  keyRow.append(keyBtn);
-  if (hasKey(node, time)) {
-    const del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'btn small ghost';
-    del.textContent = 'Remove key';
-    del.addEventListener('click', () => {
-      snapshot();
-      removeKey(node, time);
-      save();
-      buildTimeline();
-      buildInspector();
-    });
-    keyRow.append(del);
-  }
-  keyField.append(keyRow);
-  body.append(keyField);
-
-  if (node.keys?.length) {
-    const ease = document.createElement('select');
-    for (const e of EASES) {
-      const o = document.createElement('option');
-      o.value = e.id;
-      o.textContent = e.label;
-      const current = node.keys.find((k) => Math.abs(k.t - time) < 0.02);
-      o.selected = e.id === (current?.ease || 'smooth');
-      ease.append(o);
-    }
-    ease.addEventListener('change', () => {
-      const k = node.keys.find((x) => Math.abs(x.t - time) < 0.02);
-      if (!k) return;
-      snapshot();
-      k.ease = ease.value;
-      save();
-      buildTimeline();
-    });
-    body.append(field('Easing into this key', ease));
-    const count = document.createElement('p');
-    count.className = 'hint';
-    count.textContent = `${node.keys.length} key${node.keys.length === 1 ? '' : 's'} on this part.`;
-    body.append(count);
-  }
-
-  const del = document.createElement('button');
-  del.type = 'button';
-  del.className = 'btn ghost small full';
-  del.textContent = 'Delete this part';
-  del.addEventListener('click', () => deleteNode(node.id));
-  body.append(del);
-}
-
-function deleteNode(id) {
-  const node = nodeById(id);
-  if (!node) return;
-  snapshot();
-  const doomed = new Set([id]);
-  if (node.kind === 'group') {
-    let grew = true;
-    while (grew) {
-      grew = false;
-      for (const n of scene.nodes) {
-        if (n.parent && doomed.has(n.parent) && !doomed.has(n.id)) {
-          doomed.add(n.id);
-          grew = true;
-        }
-      }
-    }
-  }
-  scene.nodes = scene.nodes.filter((n) => !doomed.has(n.id));
-  selected = scene.nodes[0]?.id || null;
-  save();
-  refresh('Part removed.');
-}
-
-/* --------------------------------------------------------------- timeline */
-
-const TIMELINE_KEYS = () => ['ruler', 'rows', 'playhead'];
-
-function buildTimeline() {
-  const card = $('timelineCard');
-  if (!card) return;
-  const dur = Math.round(timelineLength() * 20) / 20;
-  const lanes = orderedNodes(scene).filter((n) => n.kind === 'part' || n.kind === 'group');
-  const rows = $('rows');
-  rows.innerHTML = '';
-  const pct = (t) => `${(t / dur) * 100}%`;
-
-  const ruler = $('ruler');
-  ruler.innerHTML = '';
-  for (let t = 0; t <= dur + 0.001; t += Math.max(0.25, dur / 12)) {
-    const s = document.createElement('span');
-    s.style.left = pct(t);
-    s.textContent = `${t.toFixed(t % 1 ? 2 : 0)}s`;
-    ruler.append(s);
-  }
-  ruler.onpointerdown = (e) => {
-    const rect = ruler.getBoundingClientRect();
-    const move = (ev) => {
-      const x = Math.min(rect.width, Math.max(0, ev.clientX - rect.left));
-      setTime((x / rect.width) * dur);
-    };
-    move(e);
-    const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  };
-
-  for (const node of lanes) {
-    const row = document.createElement('div');
-    row.className = 'row' + (node.id === selected ? ' selected' : '');
-    const label = document.createElement('div');
-    label.className = 'label';
-    label.textContent = node.name;
-    label.title = node.name;
-    const lane = document.createElement('div');
-    lane.className = 'lane';
-    lane.addEventListener('dblclick', (e) => {
-      const rect = lane.getBoundingClientRect();
-      const t = ((e.clientX - rect.left) / rect.width) * dur;
-      snapshot();
-      setTime(t);
-      setKey(scene, node, t, poseAt(node, t), 'smooth');
-      save();
-      buildTimeline();
-      buildInspector();
-    });
-    for (const key of node.keys || []) {
-      const k = document.createElement('button');
-      k.type = 'button';
-      k.className = 'key';
-      k.style.left = pct(key.t);
-      k.title = `${key.t}s · ${key.ease}`;
-      k.setAttribute('aria-current', String(Math.abs(key.t - time) < 0.02));
-      k.setAttribute('aria-label', `Key at ${key.t} seconds`);
-      k.addEventListener('click', (e) => {
-        e.stopPropagation();
-        selected = node.id;
-        setTime(key.t);
-        buildTree();
-        buildInspector();
-        view.setSelected(node.id);
-      });
-      lane.append(k);
-    }
-    lane.addEventListener('click', () => {
-      selected = node.id;
-      buildTree();
-      buildInspector();
-      view.setSelected(node.id);
-    });
-    row.append(label, lane);
-    rows.append(row);
-  }
-
-  $('duration').value = fmt(scene.duration || dur);
-  $('timeReadout').textContent = `${time.toFixed(2)}s / ${dur.toFixed(2)}s`;
-  placePlayhead();
-}
-
-const timelineLength = () => Math.max(0.25, Number(scene.duration) || 0, sceneEnd(scene));
-
-function setTime(t) {
-  time = Math.max(0, Math.min(t, timelineLength()));
-  view.setTime(time);
-  $('timeReadout').textContent = `${time.toFixed(2)}s / ${timelineLength().toFixed(2)}s`;
-  for (const k of document.querySelectorAll('.timeline .key')) k.setAttribute('aria-current', 'false');
-  placePlayhead();
-}
-
-/** The playhead lives over the lanes, not over the name column. */
-function placePlayhead() {
-  const head = $('playhead');
-  const ruler = $('ruler');
-  const timeline = ruler?.parentElement;
-  if (!head || !ruler || !timeline) return;
-  const r = ruler.getBoundingClientRect();
-  const box = timeline.getBoundingClientRect();
-  if (!r.width) return;
-  head.style.left = `${r.left - box.left + (time / timelineLength()) * r.width}px`;
-}
-
-/* ------------------------------------------------------------------- code */
-
-function buildCode() {
-  const result = generateCode(scene, {
-    target,
-    loop: scene.loop,
-    duration: Number(scene.duration) || 0,
-    precision: Number($('precision')?.value || 100),
-    studio: mode === 'anim' ? 'Animation Studio' : 'Mesh Studio',
-  });
-  $('codeOut').textContent = result.code;
-  $('codeSize').textContent = `${result.chars.toLocaleString()} / 16,000 characters`;
-  $('codeLines').textContent = `${result.lines} lines`;
-  const size = $('codeSize');
-  size.className = 'pill' + (result.over ? ' bad' : result.chars > LIMITS.chars * 0.8 ? ' warn' : ' ok');
-  const warnings = $('codeWarnings');
-  warnings.innerHTML = '';
-  const warn = (text) => {
-    const row = document.createElement('div');
-    row.className = 'warn-item';
-    row.innerHTML = `<span>▲</span><span>${text}</span>`;
-    warnings.append(row);
-  };
-  if (result.over) warn('This model is longer than Bloxd accepts: 16,000 characters and 500 lines. Delete a few keys or use the smallest precision.');
-  if (target === 'block') warn('A code block has no timer, so the model appears once in its first pose. Use World Code when it should move.');
-  if (!result.parts) warn('The model has no parts yet. Add a box, a block or a person first.');
-  if (result.parts > 80) warn('Bloxd allows 400 mesh entities in a world and shows the nearest 100 of one kind. This model is big.');
-  save();
-}
-
-/* ------------------------------------------------------------------- code */
-
-function addPart(type) {
-  snapshot();
-  const node = newPart({
-    type,
-    pos: [0, type === 'Person' ? 0 : 0.6, 0],
-    size: type === 'BloxdBlock' ? [1, 1, 1] : type === 'Person' ? [1, 1, 1] : [0.6, 0.6, 0.6],
-    colour: ['#8be8da', '#ffb36b', '#c58bff', '#7fb2ff'][scene.nodes.length % 4],
-  });
-  if (type === 'BloxdBlock') node.name = 'Block';
-  const parent = selectedNode()?.kind === 'group' ? selected : null;
-  node.parent = parent;
-  scene.nodes.push(node);
-  selected = node.id;
-  save();
-  refresh(`${node.name} added.`);
-  view.setScene(scene);
+  addPart(p);
+  flash('Person added');
 }
 
 function addGroup() {
+  const g = newGroup({ id: nextId('g'), name: `Group ${state.scene.nodes.filter((n) => n.kind === 'group').length + 1}`, pos: [0, 0, 0] });
+  mutate(() => state.scene.nodes.push(g));
+  select(g.id);
+}
+
+function descendants(id) {
+  const out = [];
+  const walk = (parent) => {
+    for (const n of state.scene.nodes) if (n.parent === parent) { out.push(n); walk(n.id); }
+  };
+  walk(id);
+  return out;
+}
+
+function deleteSelected() {
+  const node = selectedNode();
+  if (!node) return;
+  const ids = new Set([node.id, ...descendants(node.id).map((n) => n.id)]);
+  mutate(() => { state.scene.nodes = state.scene.nodes.filter((n) => !ids.has(n.id)); });
+  state.selected = null;
+  view.setSelected(null);
+  refresh();
+  flash('Deleted');
+}
+
+function duplicateSelected() {
+  const node = selectedNode();
+  if (!node) return;
+  const copies = [];
+  const ids = new Map();
+  const cloneOne = (n, parent) => {
+    const copy = JSON.parse(JSON.stringify(n));
+    copy.id = nextId(n.kind === 'group' ? 'g' : 'p');
+    copy.parent = parent;
+    copy.name = `${n.name} copy`;
+    if (copy.pos) copy.pos = [copy.pos[0] + 0.4, copy.pos[1], copy.pos[2] + 0.4];
+    ids.set(n.id, copy.id);
+    copies.push(copy);
+    for (const child of state.scene.nodes.filter((x) => x.parent === n.id)) cloneOne(child, copy.id);
+  };
+  cloneOne(node, node.parent);
+  mutate(() => state.scene.nodes.push(...copies));
+  select(copies[0].id);
+  flash('Duplicated');
+}
+
+/* ------------------------------------------------------- pose editing */
+
+function writesToKey(node) {
+  return !!(node.keys && node.keys.length);
+}
+
+function editPose(node, patch) {
   snapshot();
-  const node = newGroup({parent: selectedNode()?.kind === 'group' ? selected : null});
-  scene.nodes.push(node);
-  selected = node.id;
-  save();
-  refresh('Group added.');
-  view.setScene(scene);
-}
-
-function loadPreset(preset) {
-  snapshot();
-  scene = preset.build();
-  selected = scene.nodes[0]?.id || null;
-  time = 0;
-  save();
-  refresh(`${preset.label} loaded.`);
-  view.setScene(scene);
-  view.frameAll();
-  refreshAll();
-}
-
-/* ------------------------------------------------------------------- boot */
-
-function refresh(message) {
-  buildTree();
-  buildInspector();
-  buildTimeline();
-  buildCode();
-  view.setScene(scene);
-  view.setSelected(selected);
-  if (message) setStatus(message);
-}
-
-function refreshAll() {
-  buildTree();
-  buildInspector();
-  buildTimeline();
-  buildCode();
-  view.setScene(scene);
-  view.setSelected(selected);
-}
-
-function setStatus(text, kind = '') {
-  const s = $('status');
-  s.textContent = text;
-  s.className = `status ${kind}`;
-}
-
-function wire() {
-  $('addBox').addEventListener('click', () => addPart('Box'));
-  $('addBlock').addEventListener('click', () => addPart('BloxdBlock'));
-  $('addPerson').addEventListener('click', () => addPart('Person'));
-  $('addGroup').addEventListener('click', addGroup);
-  $('frameView').addEventListener('click', () => view.frameAll());
-
-  $('play').addEventListener('click', () => {
-    playing = !playing;
-    $('play').textContent = playing ? 'Pause' : 'Play';
-    $('play').classList.toggle('on', playing);
-    if (playing) {
-      const start = performance.now() - time * 1000;
-      const end = sceneEnd(scene);
-      const step = () => {
-        if (!playing) return;
-        const t = (performance.now() - start) / 1000;
-        if (!scene.loop && t >= end) {
-          playing = false;
-          $('play').textContent = 'Play';
-          $('play').classList.remove('on');
-          setTime(end);
-          return;
-        }
-        setTime(t % Math.max(0.2, end));
-        requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    }
-  });
-  $('duration').addEventListener('change', () => {
-    const v = Number($('duration').value);
-    if (!Number.isFinite(v) || v <= 0) return;
-    snapshot();
-    scene.duration = Math.min(60, Math.max(0.25, v));
-    save();
-    buildTimeline();
-    buildCode();
-  });
-  $('loop').addEventListener('change', () => {
-    scene.loop = $('loop').checked;
-    save();
-    buildCode();
-  });
-  $('precision').addEventListener('change', () => buildCode());
-
-  $('copyCode').addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText($('codeOut').textContent);
-      setStatus('Code copied.', 'ok');
-    } catch {
-      setStatus('Copy from the code box instead.', 'bad');
-    }
-  });
-  $('downloadCode').addEventListener('click', () => {
-    const blob = new Blob([$('codeOut').textContent], {type: 'text/javascript'});
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${(scene.name || 'model').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${target}.js`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-    setStatus('Code downloaded. Paste it into a .js file in your world code.');
-  });
-  $('saveModel').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(scene, null, 2)], {type: 'application/json'});
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${(scene.name || 'model').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-    setStatus('Model saved.');
-  });
-  $('openModel').addEventListener('click', () => $('modelFile').click());
-  $('modelFile').addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      const parsed = JSON.parse(await file.text());
-      if (!Array.isArray(parsed.nodes)) throw new Error('That file is not a model.');
-      snapshot();
-      scene = parsed;
-      selected = scene.nodes[0]?.id || null;
-      time = 0;
-      save();
-      refreshAll();
-      setStatus(`Opened ${file.name}.`, 'ok');
-    } catch (error) {
-      setStatus(error.message || 'That file could not be read.', 'bad');
-    }
-  });
-  $('undo').addEventListener('click', undo);
-  $('redo').addEventListener('click', redo);
-
-  for (const tab of document.querySelectorAll('#codeTabs button')) {
-    tab.addEventListener('click', () => {
-      target = tab.dataset.target;
-      for (const b of document.querySelectorAll('#codeTabs button')) b.setAttribute('aria-selected', String(b === tab));
-      buildCode();
-    });
+  const hasKey = (node.keys || []).find((k) => Math.abs(k.t - state.time) < 0.004);
+  if (hasKey) {
+    Object.assign(hasKey, patch);
+  } else if (writesToKey(node)) {
+    const base = poseAt(node, state.time);
+    setKey(state.scene, node, state.time, { ...base, ...patch });
+  } else {
+    Object.assign(node, patch);
   }
-  document.querySelectorAll('#codeTabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.target === target)));
+}
 
-  document.addEventListener('keydown', (e) => {
-    const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName);
-    if (typing) return;
-    if (e.code === 'Space') {
-      e.preventDefault();
-      $('play').click();
-    } else if (e.key === 'Delete' || e.key === 'Backspace') {
-      if (!selected) return;
-      e.preventDefault();
-      if (e.shiftKey) {
-        const node = selectedNode();
-        if (node) {
-          snapshot();
-          removeKey(node, time);
-          save();
-          buildTimeline();
-          buildInspector();
-        }
-      } else {
-        deleteNode(selected);
+/* ----------------------------------------------------------- add panel */
+
+function paintBlocks(filter = '') {
+  const list = $('#blockList');
+  const needle = filter.trim().toLowerCase();
+  const entries = Object.entries(BLOCK_NAMES)
+    .map(([id, name]) => ({ id: Number(id), name }))
+    .filter((b) => !needle || b.name.toLowerCase().includes(needle));
+  list.innerHTML = entries.map((b) => `
+    <button type="button" class="block-chip" data-block="${escapeAttr(b.name)}" title="Add ${escapeAttr(b.name)}">
+      <span class="block-swatch" style="background-image:url('../../assets/textures/${textureName(b.id)}.png')"></span>
+      <span>${escapeHtml(b.name)}</span>
+    </button>`).join('');
+  $('#blockCount').textContent = `${entries.length} blocks`;
+}
+
+let textureMap = null;
+function textureName(id) {
+  if (!textureMap) textureMap = TEXTURES;
+  return textureMap[String(id)]?.top || 'stone';
+}
+
+/* --------------------------------------------------------- model list */
+
+function paintModel() {
+  const list = $('#modelList');
+  const depthOf = (node) => {
+    let d = 0;
+    let p = node.parent;
+    while (p) { d += 1; p = nodeById(p)?.parent; }
+    return d;
+  };
+  list.innerHTML = state.scene.nodes.map((n) => `
+    <div class="model-row${n.id === state.selected ? ' is-selected' : ''}" data-id="${n.id}" style="--depth:${depthOf(n)}">
+      <button type="button" class="model-name" data-select="${n.id}">
+        <span class="model-dot ${n.kind === 'group' ? 'is-group' : ''}"></span>
+        <span class="model-text">${escapeHtml(n.name)}</span>
+        <span class="model-kind">${n.kind === 'group' ? 'group' : n.type === 'Person' ? 'person' : n.type === 'BloxdBlock' ? 'block' : 'box'}</span>
+      </button>
+      <button type="button" class="model-del" data-delete="${n.id}" title="Delete ${escapeAttr(n.name)}" aria-label="Delete ${escapeAttr(n.name)}">×</button>
+    </div>`).join('') || '<p class="empty-note">Nothing yet — add a box, a block or a person.</p>';
+  $('#modelSum').textContent = `${state.scene.nodes.length} node${state.scene.nodes.length === 1 ? '' : 's'}`;
+  $('#stageCount').textContent = `${partsOf().length} part${partsOf().length === 1 ? '' : 's'}`;
+  const sel = selectedNode();
+  $('#inspectorTitle').textContent = sel ? sel.name : 'Nothing selected';
+}
+
+/* --------------------------------------------------------- inspector */
+
+function fieldRow(label, inner, hint = '') {
+  return `<label class="field"><span class="field-label">${label}</span>${inner}${hint ? `<span class="field-hint">${hint}</span>` : ''}</label>`;
+}
+
+function numberTriple(node, key, step = 0.05) {
+  const value = node[key] || [0, 0, 0];
+  return `<span class="triple">${['x', 'y', 'z'].map((axis, i) => `
+    <label class="mini"><span>${axis}</span><input type="number" step="${step}" data-pose="${key}" data-axis="${i}" value="${round(value[i])}"></label>`).join('')}</span>`;
+}
+
+const round = (v) => Math.round(v * 1000) / 1000;
+
+function paintInspector() {
+  const node = selectedNode();
+  const box = $('#inspector');
+  if (!node) {
+    box.innerHTML = `
+      <section class="mcard inspector-card">
+        <h2 class="inspector-head">What is in the model</h2>
+        <p class="empty-note">Pick a part in the view or in the list. Drag the coloured handles in the view to move, turn or resize it.</p>
+        <div class="stat-grid">
+          <div><b>${partsOf().length}</b><span>parts</span></div>
+          <div><b>${state.scene.nodes.filter((n) => n.kind === 'group').length}</b><span>groups</span></div>
+          <div><b>${state.scene.nodes.reduce((n, x) => n + (x.keys?.length || 0), 0)}</b><span>keys</span></div>
+          <div><b>${duration()}s</b><span>length</span></div>
+        </div>
+      </section>`;
+    return;
+  }
+  const isGroup = node.kind === 'group';
+  const isPerson = node.type === 'Person';
+  const isBlock = node.type === 'BloxdBlock';
+  const blockOptions = isBlock
+    ? Object.entries(BLOCK_NAMES).map(([id, name]) => `<option value="${escapeAttr(name)}"${name === node.blockName ? ' selected' : ''}>${escapeHtml(name)}</option>`).join('')
+    : '';
+
+  box.innerHTML = `
+    <section class="mcard inspector-card">
+      <h2 class="inspector-head">${escapeHtml(node.name)}</h2>
+      <div class="inspector-tabs" role="tablist">
+        ${['look', 'shape', 'place', 'keys'].map((t) => `<button type="button" class="itab${state.folded[t] ? ' is-off' : ''}" data-tab="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}
+      </div>
+
+      <div class="inspector-group${state.folded.look ? ' is-folded' : ''}" data-group="look">
+        <h3>Look</h3>
+        ${fieldRow('Name', `<input type="text" data-prop="name" value="${escapeAttr(node.name)}">`)}
+        ${!isBlock && !isPerson && !isGroup ? fieldRow('Colour', `<input type="color" data-prop="colour" value="${escapeAttr(node.colour || '#8be8da')}">`) : ''}
+        ${!isBlock && !isPerson && !isGroup ? fieldRow('Glow', `<input type="checkbox" data-prop="emissive"${node.emissive ? ' checked' : ''}>`, 'Draw the part bright, as if it lit the world.') : ''}
+        ${isBlock ? fieldRow('Block', `<select data-prop="blockName">${blockOptions}</select>`) : ''}
+        ${isPerson ? fieldRow('Pose', `<select data-prop="pose">${POSES.map((p) => `<option value="${p}"${p === node.pose ? ' selected' : ''}>${p}</option>`).join('')}</select>`) : ''}
+        ${isPerson ? fieldRow('Skin', `<select data-prop="skin">${['default', 'cyan', 'builder'].map((s) => `<option value="${s}"${s === node.skin ? ' selected' : ''}>${s}</option>`).join('')}</select>`) : ''}
+        ${node.kind === 'group' ? '<p class="field-hint">A group is moved, turned and resized with everything inside it.</p>' : ''}
+      </div>
+
+      <div class="inspector-group${state.folded.shape ? ' is-folded' : ''}" data-group="shape">
+        <h3>Shape</h3>
+        ${fieldRow('Size', numberTriple(node, 'size'))}
+        <button type="button" class="btn tiny" data-size="1">Cube (1 × 1 × 1)</button>
+      </div>
+
+      <div class="inspector-group${state.folded.place ? ' is-folded' : ''}" data-group="place">
+        <h3>Place</h3>
+        ${fieldRow('Position', numberTriple(node, 'pos'))}
+        ${fieldRow('Rotation', numberTriple(node, 'rot', 5))}
+        <div class="row-buttons">
+          <button type="button" class="btn tiny" data-place="floor">On the floor</button>
+          <button type="button" class="btn tiny" data-place="centre">Centre</button>
+        </div>
+      </div>
+
+      <div class="inspector-group${state.folded.keys ? ' is-folded' : ''}" data-group="keys">
+        <h3>Keys at this time</h3>
+        ${keysHtml(node)}
+      </div>
+    </section>`;
+}
+
+function keysHtml(node) {
+  const keys = [...(node.keys || [])].sort((a, b) => a.t - b.t);
+  if (!keys.length) return `<p class="empty-note">No keys yet. Move the part, then press <b>+ Key</b> (or K) and it stays where you put it.</p>`;
+  return `<ul class="key-list">${keys.map((k) => `
+    <li${Math.abs(k.t - state.time) < 0.004 ? ' class="is-here"' : ''}>
+      <button type="button" class="key-time" data-goto="${k.t}">${k.t.toFixed(2)}s</button>
+      <span class="key-ease">${EASES.find((e) => e.id === k.ease)?.label || k.ease}</span>
+      <button type="button" class="key-del" data-keydel="${k.t}" aria-label="Delete key at ${k.t}s">×</button>
+    </li>`).join('')}</ul>`;
+}
+
+function paintInspectorValues() {
+  const node = selectedNode();
+  if (!node) return;
+  const key = (node.keys || []).find((k) => Math.abs(k.t - state.time) < 0.004);
+  const src = key || node;
+  $$('[data-pose]').forEach((input) => {
+    const kind = input.dataset.pose;
+    const axis = Number(input.dataset.axis);
+    const value = src[kind]?.[axis];
+    if (value === undefined) return;
+    if (document.activeElement !== input) input.value = round(value);
+  });
+}
+
+/* --------------------------------------------------------- timeline */
+
+function paintTimeline() {
+  const total = Math.max(duration(), state.time, 1);
+  const rows = $('#tlRows');
+  const px = state.px;
+  const width = Math.max(320, total * px + 32);
+  $('#tlTotal').textContent = `/ ${duration()}s`;
+  const ruler = Array.from({ length: Math.floor(total) + 1 }, (_, i) => `<span class="tl-tick" style="left:${i * px}px">${i}s</span>`).join('');
+  const nodes = state.scene.nodes;
+  const body = nodes.map((n) => {
+    const keys = (n.keys || []).map((k) => `
+      <button type="button" class="tl-key${Math.abs(k.t - state.time) < 0.004 ? ' is-here' : ''}" data-key="${n.id}" data-t="${k.t}" style="left:${k.t * px}px" title="${n.name} at ${k.t}s (${k.ease})"></button>`).join('');
+    return `<div class="tl-row${n.id === state.selected ? ' is-selected' : ''}" data-row="${n.id}">
+      <button type="button" class="tl-label" data-select="${n.id}">${escapeHtml(n.name)}</button>
+      <div class="tl-track" data-track="${n.id}" style="width:${width}px">${keys}</div>
+    </div>`;
+  }).join('') || '<p class="empty-note tl-empty">Add a part to see its keys here.</p>';
+
+  rows.innerHTML = `<div class="tl-row tl-ruler-row"><span class="tl-label tl-ruler-label">Time</span><div class="tl-track tl-ruler" style="width:${width}px">${ruler}</div></div>${body}
+    <div class="tl-playhead" style="left:calc(var(--label-width) + ${state.time * px}px)"></div>`;
+  rows.style.setProperty('--tl-width', `${width + 132}px`);
+}
+
+function seek(t, { clampTo = true } = {}) {
+  state.time = Math.max(0, clampTo ? Math.min(t, Math.max(duration(), 0.1)) : t);
+  state.time = Math.round(state.time * 1000) / 1000;
+  const input = $('#timeInput');
+  if (document.activeElement !== input) input.value = state.time.toFixed(2);
+  view.setTime(state.time);
+  paintTimeline();
+  paintInspectorValues();
+  paintBlockAtTime();
+  syncEase();
+}
+
+function paintBlockAtTime() {
+  // Kept for the animation variant: the play button says what is happening.
+  const btn = $('#playBtn');
+  if (btn) btn.textContent = state.playing ? 'Pause' : 'Play';
+}
+
+function syncEase() {
+  const sel = $('#easeSel');
+  const node = selectedNode();
+  if (!sel) return;
+  const key = node && (node.keys || []).find((k) => Math.abs(k.t - state.time) < 0.02);
+  sel.value = key ? key.ease : sel.value || 'smooth';
+  sel.title = key ? 'How this key is reached' : 'The easing used for the next key';
+}
+
+/* ----------------------------------------------------- playing back */
+
+let playRaf = 0;
+let playLast = 0;
+function togglePlay() {
+  state.playing = !state.playing;
+  if (state.playing) {
+    playLast = performance.now();
+    const step = (now) => {
+      if (!state.playing) return;
+      const dt = Math.min(0.05, (now - playLast) / 1000);
+      playLast = now;
+      let t = state.time + dt;
+      if (t > duration()) {
+        if (state.loop) t = 0;
+        else { t = duration(); state.playing = false; }
       }
-    } else if (e.key === 'k' || e.key === 'K') {
+      seek(t);
+      playRaf = requestAnimationFrame(step);
+    };
+    playRaf = requestAnimationFrame(step);
+  } else {
+    cancelAnimationFrame(playRaf);
+  }
+  paintBlockAtTime();
+}
+
+/* ------------------------------------------------------------- export */
+
+let codeOut = '';
+function openExport() {
+  const dlg = $('#exportDialog');
+  if (!dlg) return;
+  updateExport();
+  dlg.showModal();
+}
+
+function updateExport() {
+  const target = $('#exTarget').value;
+  const precision = Number($('#exPrecision').value);
+  const out = generateCode(state.scene, { target, precision, loop: state.loop });
+  codeOut = out.code;
+  $('#exCode').textContent = out.code;
+  const pct = Math.round((out.chars / LIMITS.chars) * 100);
+  $('#exMeter').style.width = `${Math.min(100, pct)}%`;
+  $('#exMeter').classList.toggle('is-over', out.over);
+  $('#exChars').textContent = `${out.chars.toLocaleString()} / ${LIMITS.chars.toLocaleString()} characters`;
+  $('#exLines').textContent = `${out.lines} / ${LIMITS.lines} lines`;
+  $('#exWarn').hidden = !out.over;
+  $('#exPlaceRow').hidden = target !== 'world';
+}
+
+/* -------------------------------------------------------------- events */
+
+function bind() {
+  $('#addBox').addEventListener('click', addBox);
+  $('#addPerson').addEventListener('click', addPerson);
+  $('#addGroup').addEventListener('click', addGroup);
+  $('#blockSearch').addEventListener('input', (e) => paintBlocks(e.target.value));
+  $('#blockList').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-block]');
+    if (btn) addBlock(btn.dataset.block);
+  });
+
+  $('#modelList').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-delete]');
+    if (del) {
+      const node = nodeById(del.dataset.delete);
+      if (!node) return;
+      const ids = new Set([node.id, ...descendants(node.id).map((n) => n.id)]);
+      mutate(() => { state.scene.nodes = state.scene.nodes.filter((n) => !ids.has(n.id)); });
+      if (ids.has(state.selected)) { state.selected = null; view.setSelected(null); }
+      refresh();
+      return;
+    }
+    const sel = e.target.closest('[data-select]');
+    if (sel) select(sel.dataset.select);
+  });
+
+  $$('.mcard-head').forEach((head) => {
+    head.addEventListener('click', () => {
+      const card = head.closest('.mcard');
+      const body = card.querySelector('.mcard-body');
+      const folded = body.classList.toggle('is-collapsed');
+      head.setAttribute('aria-expanded', String(!folded));
+    });
+  });
+
+  $$('[data-dup]').forEach((b) => b.addEventListener('click', duplicateSelected));
+  $$('[data-del]').forEach((b) => b.addEventListener('click', deleteSelected));
+  $('#easeSel').innerHTML = EASE_OPTIONS.map((e) => `<option value="${e.id}">${e.label}</option>`).join('');
+
+  $('#modeSeg').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-mode]');
+    if (!btn) return;
+    setMode(btn.dataset.mode);
+  });
+  $('#snapBox').addEventListener('change', (e) => { state.snap = e.target.checked; view.setSnap(state.snap); });
+  $('#frameBtn').addEventListener('click', () => view.frame());
+
+  $('#playBtn').addEventListener('click', togglePlay);
+  $('#loopBox').addEventListener('change', (e) => { state.loop = e.target.checked; });
+  $('#timeInput').addEventListener('change', (e) => seek(Number(e.target.value) || 0));
+  $('#addKeyBtn').addEventListener('click', () => addKey());
+  $('#delKeyBtn').addEventListener('click', () => removeKeyAt());
+  $('#easeSel').addEventListener('change', (e) => {
+    const node = selectedNode();
+    if (!node) return;
+    const key = (node.keys || []).find((k) => Math.abs(k.t - state.time) < 0.02);
+    if (!key) { flash('No key here — the easing is used for the next key'); return; }
+    mutate(() => { key.ease = e.target.value; });
+    flash('Easing changed');
+  });
+
+  $('#zoomIn').addEventListener('click', () => { state.px = clamp(state.px * 1.3, 30, 420); paintTimeline(); });
+  $('#zoomOut').addEventListener('click', () => { state.px = clamp(state.px / 1.3, 30, 420); paintTimeline(); });
+
+  $('#tlRows').addEventListener('click', (e) => {
+    const key = e.target.closest('.tl-key');
+    if (key) { seek(Number(key.dataset.t)); select(key.dataset.key); return; }
+    const sel = e.target.closest('[data-select]');
+    if (sel) { select(sel.dataset.select); return; }
+    const track = e.target.closest('[data-track]');
+    if (track) {
+      const rect = track.getBoundingClientRect();
+      seek((e.clientX - rect.left) / state.px);
+    }
+  });
+
+  $('#tlRows').addEventListener('pointerdown', (e) => {
+    const key = e.target.closest('.tl-key');
+    if (!key) return;
+    const node = nodeById(key.dataset.key);
+    const from = Number(key.dataset.t);
+    const start = e.clientX;
+    key.setPointerCapture?.(e.pointerId);
+    snapshot();
+    const move = (ev) => {
+      const dt = (ev.clientX - start) / state.px;
+      let t = Math.max(0, Math.round((from + dt) * 100) / 100);
+      const k = node.keys.find((x) => Math.abs(x.t - from) < 0.004);
+      if (!k) return;
+      k.t = t;
+      paintTimeline();
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      node.keys.sort((a, b) => a.t - b.t);
+      commit();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  });
+
+  // Inspector: any change is one undo step.
+  $('#inspector').addEventListener('focusin', (e) => {
+    if (e.target.matches('input,select')) snapshot();
+  });
+  $('#inspector').addEventListener('input', (e) => {
+    const el = e.target;
+    const node = selectedNode();
+    if (!node) return;
+    if (el.dataset.pose) {
+      const kind = el.dataset.pose;
+      const axis = Number(el.dataset.axis);
+      const pose = poseAt(node, state.time);
+      const next = { pos: [...pose.pos], rot: [...pose.rot], size: [...pose.size] };
+      next[kind][axis] = Number(el.value) || 0;
+      editPose(node, next);
+      view.setScene(state.scene);
+      paintTimeline();
+      return;
+    }
+    const prop = el.dataset.prop;
+    if (!prop) return;
+    if (el.type === 'checkbox') node[prop] = el.checked;
+    else node[prop] = el.value;
+    if (prop === 'name') { paintModel(); $('#inspectorTitle').textContent = node.name; }
+    view.setScene(state.scene);
+    paintTimeline();
+  });
+  $('#inspector').addEventListener('change', () => commit());
+  $('#inspector').addEventListener('click', (e) => {
+    const tab = e.target.closest('[data-tab]');
+    if (tab) {
+      const group = $(`[data-group="${tab.dataset.tab}"]`);
+      group?.classList.toggle('is-folded');
+      tab.classList.toggle('is-off');
+      return;
+    }
+    const gotoBtn = e.target.closest('[data-goto]');
+    if (gotoBtn) { seek(Number(gotoBtn.dataset.goto)); return; }
+    const del = e.target.closest('[data-keydel]');
+    if (del) { removeKeyAt(Number(del.dataset.keydel)); return; }
+    const sizeBtn = e.target.closest('[data-size]');
+    if (sizeBtn) {
       const node = selectedNode();
       if (!node) return;
-      snapshot();
-      setKey(scene, node, time, null, 'smooth');
-      save();
-      buildTimeline();
-      buildInspector();
-    } else if (e.key === 'ArrowRight') {
-      setTime(time + (e.shiftKey ? 0.1 : 0.02));
-    } else if (e.key === 'ArrowLeft') {
-      setTime(time - (e.shiftKey ? 0.1 : 0.02));
-    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
-      e.preventDefault();
-      if (e.shiftKey) redo(); else undo();
-    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
-      e.preventDefault();
-      redo();
-    } else if (e.key === 'f' || e.key === 'F') {
-      view.frameAll();
+      mutate(() => { node.size = [1, 1, 1]; });
+      return;
+    }
+    const place = e.target.closest('[data-place]');
+    if (place) {
+      const node = selectedNode();
+      if (!node) return;
+      mutate(() => {
+        const world = resolve(state.scene, state.time).get(node.id);
+        if (place.dataset.place === 'floor') node.pos = [node.pos[0], node.pos[1] - (world.pos[1] - world.size[1] / 2), node.pos[2]];
+        else node.pos = [0, node.size[1] / 2, 0];
+      });
     }
   });
 
-  window.addEventListener('resize', () => { view.resize(); placePlayhead(); });
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) view.stop(); else view.start();
+  $$('[data-open]').forEach((btn) => btn.addEventListener('click', () => {
+    const dlg = $(btn.dataset.open);
+    if (!dlg) return;
+    if (dlg.id === 'exportDialog') updateExport();
+    dlg.showModal();
+  }));
+  $$('[data-close]').forEach((btn) => btn.addEventListener('click', () => btn.closest('dialog')?.close()));
+
+  $('#exportDialog')?.addEventListener('change', (e) => { if (e.target.matches('select,input')) updateExport(); });
+  $('#exCopy')?.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(codeOut); flash('Code copied'); } catch { flash('Copy failed — select the code'); }
   });
+  $('#exDownload')?.addEventListener('click', () => download(`${slug(state.scene.name)}.js`, codeOut, 'text/javascript'));
+
+  $('#newModel')?.addEventListener('click', () => {
+    mutate(() => { state.scene = newScene({ name: 'Untitled model' }); state.selected = null; });
+    view.frame();
+    flash('New model');
+  });
+  $('#saveModel')?.addEventListener('click', () => download(`${slug(state.scene.name)}.json`, JSON.stringify(state.scene, null, 2), 'application/json'));
+  $('#openModelFile')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const scene = JSON.parse(await file.text());
+      if (!scene || !Array.isArray(scene.nodes)) throw new Error('not a model');
+      mutate(() => { state.scene = scene; state.selected = null; });
+      view.frame();
+      flash('Model opened');
+    } catch { flash('That file is not a model'); }
+    e.target.value = '';
+  });
+  $('#shareBtn')?.addEventListener('click', async () => {
+    const url = `${location.origin}${location.pathname}#${encodeScene(state.scene)}`;
+    try { await navigator.clipboard.writeText(url); flash('Link copied'); } catch { flash('Could not copy the link'); }
+    history.replaceState(null, '', url);
+  });
+  $('#undoBtn')?.addEventListener('click', undo);
+  $('#redoBtn')?.addEventListener('click', redo);
+
+  buildExamples();
+
+  document.addEventListener('keydown', onKey);
+  window.addEventListener('resize', () => { view.resize(); paintTimeline(); });
 }
 
-function buildPresets() {
-  const list = $('presetList');
-  list.innerHTML = '';
-  for (const preset of PRESETS) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'preset';
-    b.innerHTML = `<strong>${preset.label}</strong><small>${preset.hint}</small>`;
-    b.addEventListener('click', () => {
-      for (const p of list.children) p.setAttribute('aria-pressed', String(p === b));
-      loadPreset(preset);
-    });
-    list.append(b);
+/* ------------------------------------------------------- examples */
+
+const mixHex = (hex, k) => {
+  const n = parseInt(hex.slice(1), 16);
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.max(0, Math.min(255, Math.round(k < 1 ? v * k : v + (255 - v) * (k - 1)))));
+  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+};
+
+/** A tiny isometric cube in the preset's own colour, so cards read at a glance. */
+function drawExampleThumb(canvas, preset) {
+  const scene = preset.build();
+  const parts = scene.nodes.filter((n) => n.type !== 'Group');
+  const body = parts.find((n) => n.colour && !/ribbon|bow/i.test(n.name)) || {colour: '#59c9b4'};
+  const ribbon = parts.find((n) => /ribbon|bow/i.test(n.name));
+  const c = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  c.clearRect(0, 0, w, h);
+  const cx = w / 2, cy = h * 0.58, s = Math.min(w, h) * 0.3;
+  const colour = body.colour || '#59c9b4';
+  const poly = (pts, fill) => {
+    c.beginPath();
+    c.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+    c.closePath();
+    c.fillStyle = fill;
+    c.fill();
+  };
+  const top = [[cx, cy - s * 0.95], [cx + s, cy - s * 0.5], [cx, cy - s * 0.05], [cx - s, cy - s * 0.5]];
+  const left = [[cx - s, cy - s * 0.5], [cx, cy - s * 0.05], [cx, cy + s * 0.9], [cx - s, cy + s * 0.45]];
+  const right = [[cx + s, cy - s * 0.5], [cx, cy - s * 0.05], [cx, cy + s * 0.9], [cx + s, cy + s * 0.45]];
+  poly(left, mixHex(colour, 0.72));
+  poly(right, mixHex(colour, 0.9));
+  poly(top, mixHex(colour, 1.16));
+  if (ribbon) {
+    const rc = ribbon.colour || '#f5e2a8';
+    const b = s * 0.16;
+    c.strokeStyle = rc;
+    c.lineWidth = Math.max(2, b * 0.5);
+    c.beginPath();
+    c.moveTo(cx - b, cy - s * 0.62);
+    c.lineTo(cx + b, cy - s * 0.36);
+    c.stroke();
+    c.beginPath();
+    c.moveTo(cx + s * 0.5, cy - s * 0.28);
+    c.lineTo(cx + s * 0.5, cy + s * 0.62);
+    c.stroke();
   }
 }
 
-function boot() {
-  scene = restore() || (PRESETS.find((p) => p.id === (mode === 'anim' ? 'robot' : 'sword')) || PRESETS[0]).build();
-  selected = scene.nodes[0]?.id || null;
-  $('modelName').textContent = scene.name;
-  $('loop').checked = scene.loop !== false;
-  initView();
-  buildPresets();
-  wire();
-  refreshAll();
-  setTime(0);
-  setStatus(mode === 'anim'
-    ? 'Scrub the timeline, press K on a part to key its pose, then export.'
-    : 'Click a part in the view to pick it up, drag to move it, then add keys when it should move.');
-  view.frameAll();
+function buildExamples() {
+  const list = $('#examplesList');
+  if (!list) return;
+  list.innerHTML = '';
+  for (const preset of PRESETS) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'example-card';
+    card.dataset.example = preset.id;
+    const canvas = document.createElement('canvas');
+    canvas.className = 'example-thumb';
+    canvas.width = 84; canvas.height = 84;
+    try { drawExampleThumb(canvas, preset); } catch { /* a broken preset must not break the dialog */ }
+    const b = document.createElement('b');
+    b.textContent = preset.label;
+    const span = document.createElement('span');
+    span.textContent = preset.hint;
+    card.append(canvas, b, span);
+    card.addEventListener('click', () => {
+      mutate(() => { state.scene = preset.build(); state.selected = null; });
+      $('#examplesDialog')?.close();
+      view.frame();
+      seek(0);
+      flash(`${preset.label} loaded`);
+    });
+    list.append(card);
+  }
 }
 
+function setMode(mode) {
+  state.mode = mode;
+  view.setMode(mode);
+  $$('#modeSeg [data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+}
+
+function addKey() {
+  const node = selectedNode();
+  if (!node) { flash('Pick a part first'); return; }
+  mutate(() => {
+    const pose = poseAt(node, state.time);
+    setKey(state.scene, node, state.time, pose, $('#easeSel')?.value || 'smooth');
+  });
+  flash(`Key at ${state.time.toFixed(2)}s`);
+}
+
+function removeKeyAt(t = state.time) {
+  const node = selectedNode();
+  if (!node) return;
+  const key = (node.keys || []).find((k) => Math.abs(k.t - t) < 0.02);
+  if (!key) { flash('No key here'); return; }
+  mutate(() => removeKey(node, key.t));
+  flash('Key removed');
+}
+
+function onKey(e) {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+  if (e.key === 'Escape') { document.querySelector('dialog[open]')?.close(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSelected(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); download(`${slug(state.scene.name)}.json`, JSON.stringify(state.scene, null, 2), 'application/json'); return; }
+  if (typing) return;
+  if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+  else if (e.key === 'Delete' || e.key === 'Backspace') {
+    e.preventDefault();
+    if (e.shiftKey) removeKeyAt(); else deleteSelected();
+  } else if (e.key.toLowerCase() === 'k') addKey();
+  else if (e.key.toLowerCase() === 'w') setMode('translate');
+  else if (e.key.toLowerCase() === 'e') setMode('rotate');
+  else if (e.key.toLowerCase() === 'r') setMode('scale');
+  else if (e.key.toLowerCase() === 'f') view.frame();
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); seek(state.time - (e.shiftKey ? 0.5 : 0.05)); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); seek(state.time + (e.shiftKey ? 0.5 : 0.05)); }
+  else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    const node = selectedNode();
+    if (!node) return;
+    e.preventDefault();
+    const d = e.key === 'ArrowUp' ? 0.25 : -0.25;
+    mutate(() => editPose(node, { pos: [node.pos[0], (poseAt(node, state.time).pos[1]) + d, node.pos[2]] }));
+  }
+}
+
+/* ------------------------------------------------------------- helpers */
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+const escapeAttr = escapeHtml;
+
+function slug(name) {
+  return String(name || 'model').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'model';
+}
+
+function download(name, text, type) {
+  const blob = new Blob([text], { type: `${type};charset=utf-8` });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+let flashTimer = 0;
+function flash(message) {
+  const el = $('#toast');
+  if (!el) return;
+  el.textContent = message;
+  el.classList.add('is-on');
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => el.classList.remove('is-on'), 1600);
+}
+
+function encodeScene(scene) {
+  const json = JSON.stringify(scene);
+  return btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function decodeScene(hash) {
+  try {
+    const b64 = hash.replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(decodeURIComponent(escape(atob(b64))));
+  } catch { return null; }
+}
+
+/* ---------------------------------------------------------------- boot */
+
+function refresh() {
+  view.setScene(state.scene);
+  view.setSelected(state.selected);
+  paintModel();
+  paintInspector();
+  paintTimeline();
+  paintBlockAtTime();
+  syncEase();
+  $('#undoBtn')?.toggleAttribute('disabled', !state.history.length);
+  $('#redoBtn')?.toggleAttribute('disabled', !state.future.length);
+}
+
+function init() {
+  // The texture manifest imports once so the block chips can show real textures.
+  bind();
+  setMode('translate');
+  const shared = location.hash ? decodeScene(location.hash.slice(1)) : null;
+  let scene = shared;
+  if (!scene) {
+    try {
+      const saved = localStorage.getItem(AUTOSAVE);
+      if (saved) scene = JSON.parse(saved);
+    } catch { /* ignore */ }
+  }
+  if (scene && Array.isArray(scene.nodes)) state.scene = scene;
+  else state.scene = PRESETS[0].build();
+  state.scene.nodes.forEach((n) => {
+    // Keep generated ids unique against restored scenes.
+    if (typeof n.id === 'string' && /^[pg][0-9a-z]+$/.test(n.id)) {
+      const base = parseInt(n.id.slice(1), 36);
+      if (Number.isFinite(base)) idCounter = Math.max(idCounter, Math.min(base, 9999));
+    }
+  });
+  paintBlocks('');
+  refresh();
+  seek(0);
+  requestAnimationFrame(() => { view.resize(); view.frame(); });
+  if (STUDIO === 'Animation Studio') {
+    state.folded.keys = false;
+    togglePlay();
+  }
+}
+
+init();
+
 window.meshStudio = {
-  get scene() { return scene; },
-  get view() { return view; },
-  get mode() { return mode; },
-  load: (presetId) => {
-    const p = PRESETS.find((x) => x.id === presetId);
-    if (p) loadPreset(p);
-  },
-  code: () => generateCode(scene, {target, loop: scene.loop, duration: scene.duration}),
+  get scene() { return state.scene; },
+  get selected() { return state.selected; },
+  get time() { return state.time; },
+  state,
+  select,
+  seek,
+  addBox,
+  addBlock,
+  addPerson,
+  addGroup,
+  addKey,
+  removeKeyAt,
+  deleteSelected,
+  duplicateSelected,
+  setMode,
+  undo,
+  redo,
+  exportCode: (options = {}) => generateCode(state.scene, options),
+  code: () => generateCode(state.scene, { target: 'world' }).code,
+  refresh,
+  view,
 };
 
-boot();
+// The texture map used by the block chips: same manifest the preview reads.
+import {BLOCK_TEXTURES as TEXTURES} from './texture-manifest.js';
+import {preloadTextures} from './textures.js';
+
+const ALL_BLOCK_IDS = Object.keys(BLOCK_NAMES).map(Number);
+preloadTextures(ALL_BLOCK_IDS, {sides: true}).then(() => view.invalidate()).catch(() => {});

@@ -502,8 +502,48 @@ export function generateCode(scene, options = {}) {
 
 /* ---------------------------------------------------------------- presets */
 
+const shade = (hex, k) => {
+  const n = parseInt(hex.slice(1), 16);
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v * k));
+  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+};
+
 const box = (name, colour, size, pos, extra = {}) =>
   newPart({name, colour, size, pos, ...extra});
+
+/** A wrapped present: body, lid, two ribbons and two bow loops — six boxes. */
+const present = (id, label, colour, size, hint) => ({
+  id,
+  label,
+  hint,
+  build: () => {
+    const s = newScene({name: label, duration: 4});
+    const [w, h, d] = size;
+    const ribbon = '#f5e2a8';
+    const lidH = Math.max(0.1, h * 0.14);
+    const top = h + lidH;
+    const tie = h + lidH; // ribbons wrap the lid too
+    s.nodes = [
+      box('Box', colour, [w, h, d], [0, h / 2, 0]),
+      box('Lid', shade(colour, 0.86), [w + 0.12, lidH, d + 0.12], [0, h + lidH / 2, 0]),
+      box('Ribbon', ribbon, [w * 0.16, tie, d + 0.14], [0, tie / 2, 0]),
+      box('Ribbon cross', ribbon, [w + 0.14, tie, d * 0.16], [0, tie / 2, 0]),
+      box('Bow left', ribbon, [w * 0.3, h * 0.12, d * 0.12], [-w * 0.16, top + h * 0.04, 0], {rot: [0, 0, 26]}),
+      box('Bow right', ribbon, [w * 0.3, h * 0.12, d * 0.12], [w * 0.16, top + h * 0.04, 0], {rot: [0, 0, -26]}),
+    ];
+    return s;
+  },
+});
+
+export const PRESENT_PRESETS = [
+  present('present-red', 'Red present (0.5)', '#d9433f', [0.5, 0.5, 0.5], 'Half a block, red, ribbon and bow.'),
+  present('present-green', 'Green present (0.75 × 1.25)', '#3f9b52', [0.75, 1.25, 0.75], 'Tall green box, 0.75 wide and 1.25 high.'),
+  present('present-blue', 'Blue present (0.9)', '#3f6fd9', [0.9, 0.9, 0.9], 'A blue cube, just under a block.'),
+  present('present-gold', 'Gold present (3³)', '#d9a63f', [3, 3, 3], 'Three blocks of gold, a stack of six boxes.'),
+  present('present-purple', 'Purple present (4³)', '#8b4fd9', [4, 4, 4], 'Four blocks of purple, tied in cream.'),
+  present('present-orange', 'Orange present (5 × 7 × 5)', '#e07b2f', [5, 7, 5], 'Tall orange tower, seven blocks high.'),
+  present('present-turquoise', 'Turquoise present (6³)', '#35b8ab', [6, 6, 6], 'The big one: six blocks of turquoise.'),
+];
 
 export const PRESETS = [
   {
@@ -614,4 +654,5 @@ export const PRESETS = [
       return s;
     },
   },
+  ...PRESENT_PRESETS,
 ];

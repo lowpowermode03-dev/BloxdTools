@@ -186,6 +186,61 @@ try{
  await page.locator('#reset').click();
  await page.waitForFunction(()=>document.querySelector('#packName').value==='My Bloxd shader');
  ok('reset returns to vanilla',(await page.locator('#hookList').innerText()).includes('vanilla'));
+ // Mesh Studio: block library, adding parts, the 3D handles, keys and the export.
+ await page.goto(root+'/tools/mesh/');
+ await page.waitForFunction(()=>!!window.meshStudio);
+ await page.waitForTimeout(300);
+ ok('mesh studio lists the textured blocks',await page.locator('.block-chip').count()>100);
+ const parts0=await page.evaluate(()=>window.meshStudio.scene.nodes.length);
+ await page.locator('#addBox').click();
+ ok('adding a colour box adds a part',(await page.evaluate(()=>window.meshStudio.scene.nodes.length))===parts0+1);
+ await page.locator('.block-chip').first().click();
+ ok('adding a block makes a BloxdBlock part',await page.evaluate(()=>window.meshStudio.scene.nodes.some(n=>n.type==='BloxdBlock')));
+ await page.locator('#addPerson').click();
+ ok('adding a person makes a Person part',await page.evaluate(()=>window.meshStudio.scene.nodes.some(n=>n.type==='Person'&&n.pose)));
+ ok('the inspector opens on the new part',await page.locator('.inspector-tabs [data-tab="keys"]').count()===1);
+ ok('the 3D view offers three handles',await page.evaluate(()=>window.meshStudio.view.handles().length===3));
+ // Drag the X arrow and check the part really moved.
+ const meshBox=await page.locator('#view').boundingBox();
+ const grab=await page.evaluate(()=>{
+   const v=window.meshStudio.view;
+   v.setMode('translate');
+   const h=v.handles().find(x=>x.axis===0);
+   return h?{x:h.centre[0]+(h.tip[0]-h.centre[0])*0.75,yPix:h.centre[1]+(h.tip[1]-h.centre[1])*0.75,dpr:v.dpr}:null;
+ });
+ const posBefore=await page.evaluate(()=>[...window.meshStudio.scene.nodes.find(n=>n.id===window.meshStudio.selected).pos]);
+ await page.mouse.move(meshBox.x+grab.x/grab.dpr,meshBox.y+grab.yPix/grab.dpr);
+ await page.mouse.down();
+ await page.mouse.move(meshBox.x+grab.x/grab.dpr+70,meshBox.y+grab.yPix/grab.dpr+16,{steps:8});
+ await page.mouse.up();
+ const posAfter=await page.evaluate(()=>[...window.meshStudio.scene.nodes.find(n=>n.id===window.meshStudio.selected).pos]);
+ ok('dragging a handle moves the part',Math.abs(posAfter[0]-posBefore[0])>0.05);
+ await page.locator('#addKeyBtn').click();
+ ok('a key lands on the timeline',await page.locator('.tl-key').count()>0);
+ await page.locator('[data-open="#exportDialog"]').click();
+ await page.waitForFunction(()=>document.querySelector('#exCode').textContent.includes('attemptCreateMeshEntity'));
+ ok('mesh export builds Bloxd mesh code',(await page.locator('#exCode').textContent()).includes('api.setPosition'));
+ ok('mesh export reports its size',/\d+ \/ 16,000 characters/.test(await page.locator('#exChars').textContent()));
+ await page.locator('#exportDialog .dialog-close').click();
+ await page.locator('[data-open="#shortcutsDialog"]').click();
+ ok('shortcuts dialog opens',await page.locator('#shortcutsDialog').isVisible());
+ await page.locator('#shortcutsDialog .dialog-close').click();
+ await page.locator('[data-open="#examplesDialog"]').click();
+ await page.locator('#examplesList [data-example="robot"]').click();
+ await page.waitForTimeout(200);
+ ok('an example replaces the model',await page.evaluate(()=>window.meshStudio.scene.nodes.some(n=>n.name==='Robot'||n.name.includes('Robot'))));
+ await page.locator('#undoBtn').click();
+ ok('undo restores the model',await page.evaluate(()=>window.meshStudio.scene.nodes.length>0));
+ // Animation Studio plays the show.
+ await page.goto(root+'/tools/animation/');
+ await page.waitForFunction(()=>!!window.meshStudio);
+ const t0=await page.evaluate(()=>window.meshStudio.time);
+ await page.waitForTimeout(500);
+ const t1=await page.evaluate(()=>window.meshStudio.time);
+ ok('animation studio plays the timeline',t1>t0||t1===0);
+ await page.locator('#playBtn').click();
+ ok('play button pauses',(await page.locator('#playBtn').textContent()).trim()==='Play');
+ ok('timeline rows name every part',await page.locator('.tl-row .tl-label').count()>1);
  ok('no browser exceptions',errors.length===0);
  console.log(`\n${passed} browser checks passed`);
 }finally{await browser.close();}

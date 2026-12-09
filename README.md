@@ -108,39 +108,46 @@ the hooks a recipe changes and checks that every constant it references exists.
 ### Mesh Studio — `tools/mesh/`
 
 Build a Bloxd mesh entity out of parts and get the code that spawns it in world.
-A part is a colour box, a real Bloxd block, or a person; parts can be grouped so a
-whole rig moves together. The 3D viewport (`assets/mesh3d.js`) is a small Canvas 2D
-renderer — drag to orbit, scroll to zoom — and the inspector handles position,
-rotation, size, colour, emissive parts, block choice and the person pose.
+A part is a colour box, a real Bloxd block (any of the 158 blocks this site ships
+textures for) or a person; parts can be grouped so a whole rig moves together.
 
-- **Four presets** (sword, robot, present, torch) that show boxes, blocks, groups
-  and people in one scene.
-- **Keyframes on the part itself**, so a static model and an animated one are the
-  same file: move a part, press a key, and the exporter writes the track.
-- **Export targets** for a code block, world code, or world code plus a callable
-  function, at 0.01 / 0.05 / 0.1 precision. The output uses
-  `api.attemptCreateMeshEntity`, `api.updateMeshEntity` and `api.deleteMeshEntity`,
-  and warns before it passes 16,000 characters or 500 lines.
-- **Save and load** the scene as JSON, so a model can be reopened later.
+- **A real 3D view.** Orbit with a drag, zoom with the wheel, middle-drag to pan.
+  Parts are ray-picked, so clicking the model selects the part under the pointer.
+  Selected parts get an outline and **move / turn / resize handles** drawn on the
+  model itself — drag the red, green or blue axis to edit that axis only. *Snap*
+  lands moves on 0.25 blocks, turns on 15° and sizes on 0.1.
+- **An inspector that edits the model you see.** Look (name, colour, glow, block,
+  pose, skin), Shape (size), Place (position and rotation) and Keys, each on its
+  own fold. A number typed here is one undo step, exactly like a drag.
+- **A timeline of every part.** A row per node, keys as diamonds, a playhead you
+  can drag, per-key easing (smooth, steady, speed up, slow down, jump), timeline
+  zoom and a loop switch. Editing a part that has keys writes a key at the
+  playhead instead of moving the whole part — which is how an animation is built.
+- **Undo, redo and shortcuts.** `Ctrl+Z` / `Ctrl+Y`, `Ctrl+D` duplicate,
+  `Ctrl+S` save; `W` `E` `R` switch the handles, `K` keys the part, `Delete`
+  removes it, `Shift+Delete` removes the key, arrows step the time and lift the
+  part, `F` centres the view.
+- **Export three ways** — World Code, a code block, or World Code plus a callable
+  function — at three precisions, with a live character and line meter against
+  Bloxd's 16,000 / 500 limits.
 
-The maths (`assets/mesh-core.js`) is pure and unit-tested: quaternion rotation,
-keyframe easing, world-space resolution through groups, and the generated code
-compiling down to a flat list of parts plus one track per node.
+Models autosave to this browser, save and open as JSON files, and *Share link*
+puts the whole model in the URL so it can be sent to someone else. The maths
+(`assets/mesh-core.js`) stays pure and unit-tested: quaternions, easing, groups and
+the generated code.
 
 ### Animation Studio — `tools/animation/`
 
-The same model as Mesh Studio, with the timeline in front — scrub the playhead,
-turn the model over, key a pose, and choose how each key eases into the next
-(linear, smooth, ease in, ease out, hold). The viewport shows the model at the
-current time, so a loop can be checked before it ships.
+The same builder with the timeline in front, for work that is meant to move. The
+studio opens playing, so the model is shown at the current time while you scrub,
+pose and key it.
 
-- Keys are stored per node with time, position, rotation, size and an ease, and
-  the exporter writes the interpolation into the generated code — the world runs
-  the same curve the timeline draws.
-- Loop, duration and precision are export options; the code block target bakes
-  time 0 into a block's `thisPos`.
-- Scrub without rebuilding: the timeline reads resolved poses, only the export
-  walks the whole scene.
+- Scrub the ruler or drag the playhead, key a pose, then move the playhead and key
+  the next one; each key stores position, rotation, size and how it is reached.
+- The viewport shows the interpolated pose, so a loop can be checked before it
+  ships, and the exported code runs the same curve.
+- Loop, duration, easing and precision are all export options; the code block
+  target bakes time 0 into the block's `thisPos`.
 
 ### Particle Studio — `tools/particles/`
 

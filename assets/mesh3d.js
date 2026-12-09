@@ -1,32 +1,58 @@
 // A small 3D view for the mesh studios.
 //
-// Draws Bloxd mesh parts on a Canvas 2D painter: colour boxes, real block
-// textures and people, a ground grid, a soft shadow under everything, a
-// selection outline, and the orbit / zoom / drag-to-move controls the studios
-// need. No WebGL and no dependencies, so it works on phones too.
+// Canvas 2D, no dependencies: textured Bloxd blocks, colour boxes and people
+// drawn in painter order, a ground grid, soft shadows, a selection outline and
+// the transforms handles (move / turn / resize) that write straight back into
+// the model. Picking is a real ray test against each part's box.
 import {getTexture} from './textures.js';
-import {blockByName, resolve, quatRotate} from './mesh-core.js';
+import {resolve, quatRotate, quatMul} from './mesh-core.js';
 
-const FACES = [
-  {n: [0, 1, 0], c: [[0, 1, 0], [1, 1, 0], [1, 1, 1], [0, 1, 1]], shade: 1, t: 'top'},
-  {n: [0, 0, -1], c: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], shade: 0.72, t: 'side'},
-  {n: [0, 0, 1], c: [[1, 0, 1], [0, 0, 1], [0, 1, 1], [1, 1, 1]], shade: 0.86, t: 'side'},
-  {n: [1, 0, 0], c: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]], shade: 0.78, t: 'side'},
-  {n: [-1, 0, 0], c: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], shade: 0.66, t: 'side'},
-  {n: [0, -1, 0], c: [[0, 0, 1], [1, 0, 1], [1, 0, 0], [0, 0, 0]], shade: 0.5, t: 'top'},
-];
+const TAU = Math.PI * 2;
+const RAD = Math.PI / 180;
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const norm = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const mix = (a, b, t) => a + (b - a) * t;
 
-function shadeHex(hex, amount) {
+const FACE = {
+  top: {n: [0, 1, 0], c: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]], shade: 0},
+  north: {n: [0, 0, -1], c: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]], shade: 0.26},
+  south: {n: [0, 0, 1], c: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], shade: 0.12},
+  east: {n: [1, 0, 0], c: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]], shade: 0.2},
+  west: {n: [-1, 0, 0], c: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], shade: 0.32},
+  bottom: {n: [0, -1, 0], c: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], shade: 0.42},
+};
+const FACE_LIST = Object.entries(FACE);
+
+// The person model: a head, a body, two arms and two legs, in a 0.5 wide rig.
+const SKINS = {
+  default: {head: '#b58157', hair: '#3b2a1d', shirt: '#3f8fd1', pants: '#2c3b56', shoe: '#23262c'},
+  cyan: {head: '#e7c39b', hair: '#19d6c6', shirt: '#12333d', pants: '#0f6b74', shoe: '#0a2a2e'},
+  builder: {head: '#d8a878', hair: '#7a5230', shirt: '#e2b33c', pants: '#4a3b2a', shoe: '#2a1f16'},
+};
+const LIMBS = {
+  standing: {armL: [0, 0, 0], armR: [0, 0, 0], legL: [0, 0, 0], legR: [0, 0, 0], body: 0},
+  sitting: {armL: [-58, 0, 0], armR: [-58, 0, 0], legL: [-90, 0, 0], legR: [-90, 0, 0], body: -0.22},
+  waving: {armL: [0, 0, 0], armR: [0, 0, 150], legL: [0, 0, 0], legR: [0, 0, 0], body: 0},
+  walking: {armL: [32, 0, 0], armR: [-32, 0, 0], legL: [-28, 0, 0], legR: [28, 0, 0], body: 0},
+  crouching: {armL: [18, 0, 0], armR: [-18, 0, 0], legL: [-72, 0, 0], legR: [-72, 0, 0], body: -0.34},
+  pointing: {armL: [0, 0, 0], armR: [96, 0, 0], legL: [0, 0, 0], legR: [0, 0, 0], body: 0},
+};
+
+function quatAxisAngle(axis, deg) {
+  const h = (deg * Math.PI) / 360;
+  const s = Math.sin(h);
+  return [axis[0] * s, axis[1] * s, axis[2] * s, Math.cos(h)];
+}
+
+function shadeColour(hex, shade) {
   const h = (hex || '#8be8da').replace('#', '');
-  const v = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
-  return `rgb(${v.map((n) => Math.round(clamp(n * amount, 0, 255))).join(',')})`;
+  const v = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) || 0);
+  return `rgb(${v.map((n) => Math.round(clamp(n * (1 - shade), 0, 255))).join(',')})`;
 }
 
 export class MeshView {
@@ -36,371 +62,786 @@ export class MeshView {
     this.scene = null;
     this.time = 0;
     this.selected = null;
+    this.mode = 'translate';
+    this.snap = false;
     this.handlers = handlers;
-    this.yaw = 0.72;
-    this.pitch = 0.42;
+    this.yaw = 0.7;
+    this.pitch = 0.52;
     this.dist = 9;
-    this.targetYaw = this.yaw;
-    this.targetPitch = this.pitch;
-    this.targetDist = 9;
+    this.home = {yaw: 0.7, pitch: 0.52, dist: 9, target: [0, 1, 0]};
     this.target = [0, 1, 0];
-    this.running = false;
     this.drag = null;
     this.hover = null;
+    this.hoverHandle = null;
+    this.needs = true;
+    this.raf = 0;
+    this.bounds = null;
     this.resize();
     this.bind();
+    this.loop();
   }
+
+  /* -- lifecycle -------------------------------------------------------- */
 
   setScene(scene) { this.scene = scene; this.draw(); }
   setTime(t) { this.time = t; this.draw(); }
   setSelected(id) { this.selected = id; this.draw(); }
+  setMode(mode) { this.mode = mode; this.draw(); }
+  setSnap(on) { this.snap = !!on; }
+  invalidate() { this.draw(); }
 
   resize() {
     const rect = this.canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = Math.max(1, Math.round(rect.width * dpr));
-    this.canvas.height = Math.max(1, Math.round(rect.height * dpr));
-    this.dpr = dpr;
-    this.w = this.canvas.width;
-    this.h = this.canvas.height;
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = Math.max(1, Math.round(rect.width * this.dpr));
+    this.canvas.height = Math.max(1, Math.round(rect.height * this.dpr));
+    this.width = rect.width;
+    this.height = rect.height;
     this.draw();
   }
-
-  /** Point the camera at the model and pull back until it fills the view. */
-  frameAll() {
-    if (!this.scene) return;
-    const world = resolve(this.scene, this.time);
-    let min = [Infinity, Infinity, Infinity];
-    let max = [-Infinity, -Infinity, -Infinity];
-    for (const w of world.values()) {
-      if (w.node.kind !== 'part') continue;
-      const half = Math.max(w.size[0], w.size[1], w.size[2]) * 0.5;
-      for (let i = 0; i < 3; i++) {
-        min[i] = Math.min(min[i], w.pos[i] - half);
-        max[i] = Math.max(max[i], w.pos[i] + half);
-      }
-    }
-    if (!Number.isFinite(min[0])) { min = [-1, 0, -1]; max = [1, 2, 1]; }
-    const centre = [0, 1, 2].map((i) => (min[i] + max[i]) / 2);
-    const radius = Math.max(0.6, Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2);
-    this.target = [centre[0], centre[1], centre[2]];
-    this.targetDist = Math.min(26, Math.max(2.6, (radius * 1.55) / Math.tan(0.33)));
-    this.targetYaw = 0.72;
-    this.targetPitch = 0.4;
-    this.yaw = this.targetYaw;
-    this.pitch = this.targetPitch;
-    this.dist = this.targetDist;
-    this.draw();
+  observeSize() {
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => this.resize());
+    ro.observe(this.canvas.parentElement || this.canvas);
+    this._ro = ro;
   }
 
-  start() {
-    if (this.running) return;
-    this.running = true;
+  loop() {
     const tick = () => {
-      if (!this.running) return;
-      const ease = 0.24;
-      this.yaw = mix(this.yaw, this.targetYaw, ease);
-      this.pitch = mix(this.pitch, this.targetPitch, ease);
-      this.dist = mix(this.dist, this.targetDist, ease);
-      this.draw();
+      if (this.needs) { this.needs = false; this.draw(); }
       this.raf = requestAnimationFrame(tick);
     };
     this.raf = requestAnimationFrame(tick);
   }
 
-  stop() { this.running = false; cancelAnimationFrame(this.raf); }
+  destroy() {
+    cancelAnimationFrame(this.raf);
+    if (this._ro) this._ro.disconnect();
+  }
+
+  /* -- camera ----------------------------------------------------------- */
 
   camera() {
-    const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
-    const eye = [
-      this.target[0] + Math.sin(this.yaw) * cp * this.dist,
-      this.target[1] + sp * this.dist,
-      this.target[2] + Math.cos(this.yaw) * cp * this.dist,
-    ];
+    const cp = Math.cos(this.pitch);
+    const eye = add(this.target, [Math.sin(this.yaw) * cp * this.dist, Math.sin(this.pitch) * this.dist, Math.cos(this.yaw) * cp * this.dist]);
     const forward = norm(sub(this.target, eye));
     const right = norm(cross(forward, [0, 1, 0]));
     const up = cross(right, forward);
-    return {eye, forward, right, up, focal: (this.h * 0.5) / Math.tan(0.33)};
+    const focal = (this.height * 0.5) / Math.tan(0.36);
+    return {eye, forward, right, up, focal};
   }
 
-  project(p, cam) {
+  project(p, cam = this.camera()) {
     const v = sub(p, cam.eye);
     const z = dot(v, cam.forward);
     if (z < 0.05) return null;
     return [
-      this.w * 0.5 + (dot(v, cam.right) * cam.focal) / z,
-      this.h * 0.5 - (dot(v, cam.up) * cam.focal) / z,
+      (this.width * 0.5 + (dot(v, cam.right) * cam.focal) / z) * this.dpr,
+      (this.height * 0.5 - (dot(v, cam.up) * cam.focal) / z) * this.dpr,
       z,
     ];
   }
 
-  /** A flat point on the ground, for the shadow and the grid. */
-  groundShade(x, z, radius) {
+  rayAt(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
     const cam = this.camera();
-    const p = this.project([x, 0.01, z], cam);
-    if (!p) return;
-    const ctx = this.ctx;
-    const rx = (radius * cam.focal) / p[2];
-    ctx.save();
-    ctx.globalCompositeOperation = 'source-over';
-    const g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], Math.max(4, rx));
-    g.addColorStop(0, 'rgba(0,0,0,.35)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.save();
-    ctx.translate(p[0], p[1]);
-    ctx.scale(1, 0.4);
-    ctx.beginPath();
-    ctx.arc(0, 0, Math.max(4, rx), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    ctx.restore();
+    const nx = ((x - this.width * 0.5) / cam.focal) * -1;
+    const ny = (y - this.height * 0.5) / cam.focal;
+    const dir = norm(add(add(mul(cam.right, -nx), mul(cam.up, -ny)), mul(cam.forward, -1)));
+    return {origin: cam.eye, dir};
   }
 
-  draw() {
-    if (!this.scene) return;
-    const ctx = this.ctx;
-    const cam = this.camera();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, this.w, this.h);
+  frame() {
+    const b = this.modelBounds();
+    const size = Math.max(1, Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]));
+    this.target = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
+    this.dist = clamp(size * 1.95 + 0.9, 2.4, 60);
+    this.draw();
+  }
 
-    // Backdrop.
-    const bg = ctx.createRadialGradient(this.w * 0.5, this.h * 0.3, 0, this.w * 0.5, this.h * 0.5, Math.max(this.w, this.h) * 0.8);
-    bg.addColorStop(0, '#16202c');
-    bg.addColorStop(1, '#0b1017');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, this.w, this.h);
-    // A dark floor disc under the grid, so the model sits on something.
-    const disc = this.project([this.target[0], 0, this.target[2]], cam);
-    if (disc) {
-      const rr = (3.4 * cam.focal) / disc[2];
-      const fg = ctx.createRadialGradient(disc[0], disc[1], 0, disc[0], disc[1], Math.max(40, rr));
-      fg.addColorStop(0, 'rgba(30,44,60,.55)');
-      fg.addColorStop(1, 'rgba(11,16,23,0)');
-      ctx.fillStyle = fg;
-      ctx.save();
-      ctx.translate(disc[0], disc[1]);
-      ctx.scale(1, 0.36);
-      ctx.beginPath();
-      ctx.arc(0, 0, Math.max(40, rr), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+  modelBounds(t = this.time) {
+    if (!this.scene || !this.scene.nodes.length) return {min: [-1, 0, -1], max: [1, 1, 1]};
+    const world = resolve(this.scene, t);
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (const [id, w] of world) {
+      const node = this.scene.nodes.find((n) => n.id === id);
+      if (!node || node.kind !== 'part') continue;
+      const half = mul(w.size, 0.5);
+      for (let i = 0; i < 8; i++) {
+        const corner = [half[0] * (i & 1 ? 1 : -1), half[1] * (i & 2 ? 1 : -1), half[2] * (i & 4 ? 1 : -1)];
+        const p = add(w.pos, quatRotate(w.quat, corner));
+        for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], p[k]); max[k] = Math.max(max[k], p[k]); }
+      }
+    }
+    if (!isFinite(min[0])) return {min: [-1, 0, -1], max: [1, 1, 1]};
+    min[1] = Math.max(0, min[1]);
+    return {min, max};
+  }
+
+  /* -- input ------------------------------------------------------------ */
+
+  bind() {
+    const c = this.canvas;
+    c.addEventListener('contextmenu', (e) => e.preventDefault());
+    c.addEventListener('pointerdown', (e) => this.down(e));
+    c.addEventListener('pointermove', (e) => this.move(e));
+    c.addEventListener('pointerup', (e) => this.up(e));
+    c.addEventListener('pointercancel', (e) => this.up(e));
+    c.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      this.dist = clamp(this.dist * (1 + Math.sign(e.deltaY) * 0.09), 1.6, 80);
+      this.draw();
+    }, {passive: false});
+    c.addEventListener('dblclick', () => this.frame());
+  }
+
+  down(e) {
+    this.canvas.setPointerCapture?.(e.pointerId);
+    const pan = event => 0;
+    if (e.button === 2 || e.button === 1 || e.shiftKey && e.button === 0 && !this.pickAt(e.clientX, e.clientY)) {
+      this.drag = {kind: e.button === 1 ? 'pan' : 'orbit', x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, target: [...this.target], button: e.button};
+      this.canvas.style.cursor = 'grabbing';
+      return;
+    }
+    if (e.button !== 0) return;
+
+    // Handles first: they sit on top of the model.
+    const handle = this.handleAt(e.clientX, e.clientY);
+    if (handle && this.selected) {
+      const node = this.nodeById(this.selected);
+      const start = this.snapshotPose(node);
+      this.drag = {
+        kind: handle.mode, axis: handle.axis, x: e.clientX, y: e.clientY,
+        id: this.selected, start, angle0: this.screenAngle(e.clientX, e.clientY, node),
+        moved: false,
+      };
+      this.handlers.onDragStart?.();
+      return;
     }
 
-    // The floor: a grid in block units.
-    ctx.strokeStyle = 'rgba(120,150,180,.13)';
-    ctx.lineWidth = Math.max(1, this.dpr * 0.7);
-    for (let i = -8; i <= 8; i++) {
-      const a = this.project([i, 0, -8], cam);
-      const b = this.project([i, 0, 8], cam);
-      const c = this.project([-8, 0, i], cam);
-      const d = this.project([8, 0, i], cam);
+    const hit = this.pickAt(e.clientX, e.clientY);
+    if (hit) {
+      if (hit !== this.selected) { this.selected = hit; this.handlers.onSelect?.(hit); }
+      const node = this.nodeById(hit);
+      this.drag = {kind: 'part', x: e.clientX, y: e.clientY, id: hit, start: this.snapshotPose(node), moved: false, target: [...this.target]};
+      this.handlers.onDragStart?.();
+      this.draw();
+      return;
+    }
+    this.drag = {kind: 'orbit', x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, target: [...this.target]};
+    this.canvas.style.cursor = 'grabbing';
+  }
+
+  move(e) {
+    if (!this.drag) {
+      const handle = this.selected ? this.handleAt(e.clientX, e.clientY) : null;
+      this.hoverHandle = handle;
+      const part = handle ? null : this.pickAt(e.clientX, e.clientY);
+      const cursor = handle ? 'pointer' : part ? 'move' : 'grab';
+      if (this.canvas.style.cursor !== cursor) this.canvas.style.cursor = cursor;
+      if (part !== this.hover) { this.hover = part; this.draw(); }
+      return;
+    }
+    const d = this.drag;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (Math.abs(dx) + Math.abs(dy) > 2) d.moved = true;
+
+    if (d.kind === 'orbit') {
+      this.yaw = d.yaw - dx * 0.008;
+      this.pitch = clamp(d.pitch + dy * 0.006, -0.2, 1.42);
+      this.draw();
+      return;
+    }
+    if (d.kind === 'pan') {
+      const cam = this.camera();
+      const scale = this.dist * 0.0016;
+      this.target = add(d.target, add(mul(cam.right, -dx * scale), mul(cam.up, dy * scale)));
+      this.draw();
+      return;
+    }
+
+    const node = this.nodeById(d.id);
+    if (!node) return;
+    if (d.kind === 'part') {
+      this.dragPart(node, d, dx, dy, e);
+      return;
+    }
+    if (d.kind === 'translate') this.dragTranslate(node, d, e);
+    else if (d.kind === 'rotate') this.dragRotate(node, d, e);
+    else if (d.kind === 'scale') this.dragScale(node, d, e);
+  }
+
+  up() {
+    const d = this.drag;
+    this.drag = null;
+    this.canvas.style.cursor = 'grab';
+    if (!d) return;
+    if (d.kind !== 'orbit' && d.kind !== 'pan' && d.moved) this.handlers.onCommit?.(d.kind === 'part' ? 'move' : d.kind);
+    this.draw();
+  }
+
+  /* -- picking ---------------------------------------------------------- */
+
+  nodeById(id) {
+    return this.scene ? this.scene.nodes.find((n) => n.id === id) : null;
+  }
+
+  pickAt(clientX, clientY) {
+    if (!this.scene) return null;
+    const ray = this.rayAt(clientX, clientY);
+    const world = resolve(this.scene, this.time);
+    let best = null;
+    let bestT = Infinity;
+    for (const node of this.scene.nodes) {
+      if (node.kind !== 'part' || node.hidden) continue;
+      const w = world.get(node.id);
+      if (!w) continue;
+      const hit = rayBox(ray, w.pos, w.size, w.quat);
+      if (hit !== null && hit < bestT) { bestT = hit; best = node.id; }
+    }
+    return best;
+  }
+
+  handles() {
+    const node = this.nodeById(this.selected);
+    if (!node) return [];
+    const world = resolve(this.scene, this.time).get(node.id);
+    if (!world) return [];
+    const cam = this.camera();
+    const centre = this.project(world.pos, cam);
+    if (!centre) return [];
+    const spread = Math.max(0.9, Math.min(world.size[0], world.size[1], world.size[2]) * 0.5 + 0.7) * (this.dist * 0.11);
+    const out = [];
+    const axes = [
+      {axis: 0, dir: [1, 0, 0], colour: '#ff6b6b', label: 'X'},
+      {axis: 1, dir: [0, 1, 0], colour: '#7ee787', label: 'Y'},
+      {axis: 2, dir: [0, 0, 1], colour: '#79b8ff', label: 'Z'},
+    ];
+    for (const a of axes) {
+      const tip = add(world.pos, mul(a.dir, spread));
+      const tipP = this.project(tip, cam);
+      if (!tipP) continue;
+      const ring = [];
+      if (this.mode === 'rotate') {
+        for (let i = 0; i < 48; i++) {
+          const ang = (i / 48) * TAU;
+          const r = spread;
+          let p;
+          if (a.axis === 0) p = add(world.pos, [0, Math.cos(ang) * r, Math.sin(ang) * r]);
+          else if (a.axis === 1) p = add(world.pos, [Math.cos(ang) * r, 0, Math.sin(ang) * r]);
+          else p = add(world.pos, [Math.cos(ang) * r, Math.sin(ang) * r, 0]);
+          const sp = this.project(p, cam);
+          if (sp) ring.push(sp);
+        }
+      }
+      out.push({...a, tip: tipP, centre, ring});
+    }
+    return out;
+  }
+
+  handleAt(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    const x = (clientX - rect.left) * this.dpr;
+    const y = (clientY - rect.top) * this.dpr;
+    const reach = 13 * this.dpr;
+    const list = this.handles();
+    if (!list.length) return null;
+    // Closest ring wins, then the closest axis line.
+    let best = null;
+    let bestD = reach;
+    for (const h of list) {
+      if (this.mode !== 'rotate' || !h.ring.length) continue;
+      for (const p of h.ring) {
+        const d = Math.hypot(p[0] - x, p[1] - y);
+        if (d < bestD) { bestD = d; best = {mode: 'rotate', axis: h.axis}; }
+      }
+    }
+    if (best) return best;
+    bestD = reach;
+    for (const h of list) {
+      if (this.mode === 'rotate') continue;
+      const d = segDistance(x, y, h.centre[0], h.centre[1], h.tip[0], h.tip[1]);
+      if (d < bestD) { bestD = d; best = {mode: this.mode, axis: h.axis}; }
+    }
+    return best;
+  }
+
+  /* -- dragging --------------------------------------------------------- */
+
+  snapshotPose(node) {
+    return {pos: [...node.pos], rot: [...node.rot], size: [...node.size]};
+  }
+
+  /** The pose a drag should start from: the key at this time, or the base pose. */
+  livePose(node) {
+    const key = (node.keys || []).find((k) => Math.abs(k.t - this.time) < 0.004);
+    if (key) return {pos: [...key.pos], rot: [...key.rot], size: [...key.size]};
+    if (!node.keys.length) return {pos: [...node.pos], rot: [...node.rot], size: [...node.size]};
+    const {poseAt} = this._core || {};
+    void poseAt;
+    return {pos: [...node.pos], rot: [...node.rot], size: [...node.size]};
+  }
+
+  writePose(node, pose) {
+    const key = (node.keys || []).find((k) => Math.abs(k.t - this.time) < 0.004);
+    if (key) {
+      key.pos = [...pose.pos]; key.rot = [...pose.rot]; key.size = [...pose.size];
+    } else if (node.keys && node.keys.length) {
+      node.keys.push({t: Math.round(this.time * 1000) / 1000, pos: [...pose.pos], rot: [...pose.rot], size: [...pose.size], ease: 'smooth'});
+      node.keys.sort((a, b) => a.t - b.t);
+    } else {
+      node.pos = [...pose.pos]; node.rot = [...pose.rot]; node.size = [...pose.size];
+    }
+  }
+
+  parentTransform(node) {
+    if (!node.parent) return {quat: [0, 0, 0, 1], size: [1, 1, 1], pos: [0, 0, 0]};
+    const w = resolve(this.scene, this.time).get(node.parent);
+    return w || {quat: [0, 0, 0, 1], size: [1, 1, 1], pos: [0, 0, 0]};
+  }
+
+  screenAngle(x, y, node) {
+    const world = resolve(this.scene, this.time).get(node.id);
+    const c = world ? this.project(world.pos) : null;
+    if (!c) return 0;
+    const rect = this.canvas.getBoundingClientRect();
+    return Math.atan2((y - rect.top) * this.dpr - c[1], (x - rect.left) * this.dpr - c[0]);
+  }
+
+  dragPart(node, d, dx, dy, e) {
+    const pose = this.livePose(node);
+    const cam = this.camera();
+    const parent = this.parentTransform(node);
+    // Screen movement into a ground-plane move, Shift for height.
+    const scale = (this.dist * 0.0016) * (e.altKey ? 4 : 1);
+    let world = add(mul(cam.right, dx * scale), mul(cam.up, -dy * scale));
+    if (e.shiftKey || e.ctrlKey) world = [0, -dy * scale, 0];
+    else world[1] = 0;
+    const local = quatRotate(invQuat(parent.quat), world);
+    pose.pos = [
+      pose.pos[0] + local[0] / parent.size[0],
+      pose.pos[1] + local[1] / parent.size[1],
+      pose.pos[2] + local[2] / parent.size[2],
+    ];
+    if (this.snap) pose.pos = pose.pos.map((v) => Math.round(v / 0.25) * 0.25);
+    this.writePose(node, pose);
+    this.handlers.onChange?.(node);
+    this.draw();
+  }
+
+  axisPoint(clientX, clientY, origin, dir) {
+    const ray = this.rayAt(clientX, clientY);
+    // Closest point between the pointer ray and the axis line.
+    const w0 = sub(origin, ray.origin);
+    const a = dot(dir, dir);
+    const b = dot(dir, ray.dir);
+    const c = dot(ray.dir, ray.dir);
+    const d = dot(dir, w0);
+    const ee = dot(ray.dir, w0);
+    const denom = a * c - b * b;
+    if (Math.abs(denom) < 1e-6) return dot(w0, dir);
+    return (b * ee - c * d) / denom;
+  }
+
+  dragTranslate(node, d, e) {
+    const world = resolve(this.scene, this.time).get(node.id);
+    const dir = [[1, 0, 0], [0, 1, 0], [0, 0, 1]][d.axis];
+    const now = this.axisPoint(e.clientX, e.clientY, world.pos, dir);
+    if (d.t0 === undefined) { d.t0 = this.axisPoint(d.x, d.y, world.pos, dir); }
+    let delta = now - d.t0;
+    if (this.snap) delta = Math.round(delta / 0.25) * 0.25;
+    const pose = {pos: [...d.start.pos], rot: [...d.start.rot], size: [...d.start.size]};
+    const parent = this.parentTransform(node);
+    const worldDelta = mul(dir, delta);
+    const local = quatRotate(invQuat(parent.quat), worldDelta);
+    pose.pos[d.axis] = d.start.pos[d.axis] + local[d.axis] / parent.size[d.axis];
+    this.writePose(node, pose);
+    this.handlers.onChange?.(node);
+    this.draw();
+  }
+
+  dragRotate(node, d, e) {
+    const a1 = this.screenAngle(e.clientX, e.clientY, node);
+    if (d.a0 === undefined) d.a0 = this.screenAngle(d.x, d.y, node);
+    let deg = ((a1 - d.a0) / RAD) * (d.axis === 1 ? 1 : -1);
+    if (this.snap) deg = Math.round(deg / 15) * 15;
+    const pose = {pos: [...d.start.pos], rot: [...d.start.rot], size: [...d.start.size]};
+    pose.rot[d.axis] = Math.round((d.start.rot[d.axis] + deg) * 10) / 10;
+    this.writePose(node, pose);
+    this.handlers.onChange?.(node);
+    this.draw();
+  }
+
+  dragScale(node, d, e) {
+    const world = resolve(this.scene, this.time).get(node.id);
+    const dir = [[1, 0, 0], [0, 1, 0], [0, 0, 1]][d.axis];
+    if (d.t0 === undefined) d.t0 = this.axisPoint(d.x, d.y, world.pos, dir);
+    const now = this.axisPoint(e.clientX, e.clientY, world.pos, dir);
+    const base = Math.max(0.2, world.size[d.axis]);
+    let factor = 1 + (now - d.t0) / base;
+    factor = clamp(factor, 0.08, 8);
+    if (this.snap) factor = Math.max(0.1, Math.round(factor / 0.1) * 0.1);
+    const pose = {pos: [...d.start.pos], rot: [...d.start.rot], size: [...d.start.size]};
+    pose.size[d.axis] = Math.max(0.02, Math.round(d.start.size[d.axis] * factor * 1000) / 1000);
+    this.writePose(node, pose);
+    this.handlers.onChange?.(node);
+    this.draw();
+  }
+
+  /* -- drawing ---------------------------------------------------------- */
+
+  draw() {
+    this.needs = false;
+    const {ctx, canvas} = this;
+    if (!canvas.width || !canvas.height) return;
+    const W = canvas.width;
+    const H = canvas.height;
+    // Backdrop.
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#0c1520');
+    sky.addColorStop(0.55, '#101d2b');
+    sky.addColorStop(1, '#16232f');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    const cam = this.camera();
+    this.drawGround(ctx, cam);
+
+    if (!this.scene) return;
+    const world = resolve(this.scene, this.time);
+    const faces = [];
+    for (const node of this.scene.nodes) {
+      if (node.kind !== 'part' || node.hidden) continue;
+      const w = world.get(node.id);
+      if (!w) continue;
+      this.collectPart(node, w, cam, faces);
+    }
+    faces.sort((a, b) => b.z - a.z);
+    for (const f of faces) this.paintFace(ctx, f);
+
+    this.drawGroundShadow(ctx, cam, world);
+
+    const sel = this.selected ? world.get(this.selected) : null;
+    if (sel) this.drawSelection(ctx, cam, sel);
+    this.drawGizmo(ctx, cam);
+    this.drawHud(ctx);
+  }
+
+  drawGround(ctx, cam) {
+    const extent = 12;
+    const step = 1;
+    ctx.save();
+    ctx.lineWidth = 1 * this.dpr;
+    for (let i = -extent; i <= extent; i += step) {
+      const major = i % 5 === 0;
+      ctx.strokeStyle = major ? 'rgba(122,168,214,.32)' : 'rgba(96,130,170,.16)';
+      const a = this.project([i, 0, -extent], cam);
+      const b = this.project([i, 0, extent], cam);
+      const c = this.project([-extent, 0, i], cam);
+      const d = this.project([extent, 0, i], cam);
       if (a && b) { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
       if (c && d) { ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.stroke(); }
     }
-
-    const world = resolve(this.scene, this.time);
-    const parts = [...world.values()].filter((w) => w.node.kind === 'part');
-    for (const w of parts) this.groundShade(w.pos[0], w.pos[2], Math.max(w.size[0], w.size[2]) * 0.75);
-
-    const faces = [];
-    for (const w of parts) this.pushFaces(faces, w, cam);
-    faces.sort((a, b) => b.depth - a.depth);
-    for (const f of faces) this.paintFace(f);
-
-    // Selection outline around the part's screen box.
-    if (this.selected) {
-      const w = world.get(this.selected);
-      if (w && w.node.kind === 'part') this.outline(w, cam);
-    }
-    if (this.hover && this.hover !== this.selected) {
-      const w = world.get(this.hover);
-      if (w && w.node.kind === 'part') this.outline(w, cam, 'rgba(139,232,218,.4)');
-    }
+    // The two world axes through the origin.
+    const o = this.project([0, 0, 0], cam);
+    const x = this.project([3, 0, 0], cam);
+    const z = this.project([0, 0, 3], cam);
+    ctx.lineWidth = 2 * this.dpr;
+    if (o && x) { ctx.strokeStyle = 'rgba(255,107,107,.55)'; ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(x[0], x[1]); ctx.stroke(); }
+    if (o && z) { ctx.strokeStyle = 'rgba(121,184,255,.55)'; ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(z[0], z[1]); ctx.stroke(); }
+    ctx.restore();
   }
 
-  pushFaces(out, w, cam) {
-    const {node, pos, quat, size} = w;
-    const type = node.kind === 'part' ? node.type : 'Group';
-    if (type === 'Person') {
-      // A person is a handful of boxes: head, body, two arms, two legs.
-      const s = size[0];
-      const pieces = [
-        [[0, 0.72, 0], [0.5, 0.5, 0.5], '#d8b08c'],
-        [[0, 0.2, 0], [0.5, 0.72, 0.28], '#3c7fbf'],
-        [[-0.38, 0.24, 0], [0.18, 0.66, 0.22], '#3c7fbf'],
-        [[0.38, 0.24, 0], [0.18, 0.66, 0.22], '#3c7fbf'],
-        [[-0.14, -0.5, 0], [0.2, 0.72, 0.22], '#2f3f52'],
-        [[0.14, -0.5, 0], [0.2, 0.72, 0.22], '#2f3f52'],
-      ];
-      for (const [o, sz, colour] of pieces) {
-        const centre = [pos[0] + o[0] * s, pos[1] + o[1] * s, pos[2] + o[2] * s];
-        this.pushBox(out, {centre, quat, size: [sz[0] * s, sz[1] * s, sz[2] * s], colour, image: null, part: node, key: node.id});
-      }
-      return;
+  drawGroundShadow(ctx, cam, world) {
+    let cx = 0, cz = 0, spread = 1, n = 0;
+    for (const [id, w] of world) {
+      const node = this.scene.nodes.find((x) => x.id === id);
+      if (!node || node.kind !== 'part') continue;
+      cx += w.pos[0]; cz += w.pos[2]; spread = Math.max(spread, Math.max(w.size[0], w.size[2])); n++;
     }
-    const isBlock = type === 'BloxdBlock';
-    const entry = isBlock ? blockByName(node.blockName) : null;
-    const image = isBlock
-      ? {top: getTexture(entry.id, 'top'), side: getTexture(entry.id, 'side')}
-      : null;
-    const centre = [pos[0], pos[1], pos[2]];
-    this.pushBox(out, {centre, quat, size, colour: node.colour, image, part: node, key: node.id, emissive: node.emissive});
-  }
-
-  pushBox(out, {centre, quat, size, colour, image, part, key, emissive}) {
-    const cam = this.camera();
-    for (const f of FACES) {
-      const corners = f.c.map((c) => {
-        const local = [(c[0] - 0.5) * size[0], (c[1] - 0.5) * size[1], (c[2] - 0.5) * size[2]];
-        const turned = quatRotate(quat, local);
-        return [centre[0] + turned[0], centre[1] + turned[1], centre[2] + turned[2]];
-      });
-      const nrm = quatRotate(quat, f.n);
-      const faceCentre = corners.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4, a[2] + p[2] / 4], [0, 0, 0]);
-      if (dot(nrm, sub(cam.eye, faceCentre)) <= 0) continue;
-      const pts = corners.map((p) => this.project(p, cam));
-      if (pts.some((p) => !p)) continue;
-      const depth = pts.reduce((a, p) => a + p[2], 0) / 4;
-      out.push({
-        pts, depth, shade: f.shade + Math.max(0, dot(nrm, norm([0.4, 0.86, 0.3]))) * 0.22,
-        colour, image: image ? (f.t === 'top' ? image.top : image.side) : null,
-        part, key, emissive,
-      });
-    }
-  }
-
-  paintFace(f) {
-    const ctx = this.ctx;
-    const [p0, p1, p2, p3] = f.pts;
-    const cx = (p0[0] + p1[0] + p2[0] + p3[0]) / 4;
-    const cy = (p0[1] + p1[1] + p2[1] + p3[1]) / 4;
+    if (!n) return;
+    cx /= n; cz /= n;
+    const p = this.project([cx, 0.01, cz], cam);
+    if (!p) return;
+    const edge = this.project([cx + spread * 1.4 + 0.4, 0.01, cz], cam);
+    if (!edge) return;
+    const r = Math.max(18 * this.dpr, Math.abs(edge[0] - p[0]));
+    const g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], r);
+    g.addColorStop(0, 'rgba(4,8,14,.5)');
+    g.addColorStop(0.7, 'rgba(4,8,14,.18)');
+    g.addColorStop(1, 'rgba(4,8,14,0)');
     ctx.save();
+    ctx.translate(p[0], p[1]);
+    ctx.scale(1, 0.34);
+    ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.moveTo(p0[0], p0[1]);
-    ctx.lineTo(p1[0], p1[1]);
-    ctx.lineTo(p2[0], p2[1]);
-    ctx.lineTo(p3[0], p3[1]);
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /** The boxes a node draws as: one box, or the pieces of a person. */
+  partBoxes(node, w) {
+    if (node.type !== 'Person') {
+      return [{pos: w.pos, quat: w.quat, size: w.size, colour: node.colour, block: node.type === 'BloxdBlock' ? node.blockName : node.texture, emissive: node.emissive}];
+    }
+    const lim = LIMBS[node.pose] || LIMBS.standing;
+    const skin = SKINS[node.skin] || SKINS.default;
+    // The rig is laid out for a 1 × 2 × 0.5 person, then scaled to the part.
+    const k = [w.size[0], w.size[1] / 2, w.size[2] / 0.5];
+    const local = (cx, cy, cz) => quatRotate(w.quat, [cx * k[0], (cy + lim.body) * k[1], cz * k[2]]);
+    const chunk = (cx, cy, cz, sx, sy, sz, colour) => ({
+      pos: add(w.pos, local(cx, cy, cz)),
+      quat: w.quat,
+      size: [sx * k[0], sy * k[1], sz * k[2]],
+      colour,
+    });
+    // A limb hangs from its joint, so a swing turns it about the shoulder or hip.
+    const limb = (cx, cy, cz, sx, sy, sz, colour, swing = [0, 0, 0]) => {
+      const q = quatMul(quatAxisAngle([1, 0, 0], swing[0] || 0), quatAxisAngle([0, 0, 1], swing[2] || 0));
+      const drop = quatRotate(q, [0, -(sy * k[1]) / 2, 0]);
+      return {
+        pos: add(w.pos, add(local(cx, cy, cz), quatRotate(w.quat, drop))),
+        quat: quatMul(w.quat, q),
+        size: [sx * k[0], sy * k[1], sz * k[2]],
+        colour,
+      };
+    };
+    return [
+      chunk(0, 0.75, 0, 0.46, 0.5, 0.46, skin.head),
+      chunk(0, 1.0, 0, 0.5, 0.12, 0.5, skin.hair),
+      chunk(0, 0.18, 0, 0.46, 0.62, 0.28, skin.shirt),
+      limb(-0.3, 0.49, 0, 0.14, 0.6, 0.2, skin.shirt, lim.armL),
+      limb(0.3, 0.49, 0, 0.14, 0.6, 0.2, skin.shirt, lim.armR),
+      limb(-0.12, -0.2, 0, 0.18, 0.78, 0.22, skin.pants, lim.legL),
+      limb(0.12, -0.2, 0, 0.18, 0.78, 0.22, skin.pants, lim.legR),
+    ];
+  }
+
+  collectPart(node, w, cam, out) {
+    for (const box of this.partBoxes(node, w)) {
+      const half = mul(box.size, 0.5);
+      const corners = [];
+      for (let i = 0; i < 8; i++) {
+        const c = [half[0] * (i & 1 ? 1 : -1), half[1] * (i & 2 ? 1 : -1), half[2] * (i & 4 ? 1 : -1)];
+        corners.push(add(box.pos, quatRotate(box.quat, c)));
+      }
+      const proj = corners.map((c) => this.project(c, cam));
+      if (proj.some((p) => !p)) continue;
+      for (const [name, f] of FACE_LIST) {
+        const nrm = quatRotate(box.quat, f.n);
+        const centre = add(box.pos, quatRotate(box.quat, [f.n[0] * half[0], f.n[1] * half[1], f.n[2] * half[2]]));
+        if (dot(nrm, sub(cam.eye, centre)) <= 0.001) continue;
+        const quad = f.c.map((c) => add(box.pos, quatRotate(box.quat, [half[0] * (c[0] * 2 - 1), half[1] * (c[1] * 2 - 1), half[2] * (c[2] * 2 - 1)])));
+        const pts = quad.map((p) => this.project(p, cam));
+        if (pts.some((p) => !p)) continue;
+        const z = (pts[0][2] + pts[1][2] + pts[2][2] + pts[3][2]) / 4;
+        out.push({
+          pts, z, node, box,
+          colour: box.colour,
+          block: box.block,
+          side: name === 'top' || name === 'bottom' ? 'top' : 'side',
+          shade: f.shade,
+          emissive: box.emissive,
+        });
+      }
+    }
+  }
+
+  paintFace(ctx, f) {
+    const pts = f.pts;
+    const image = f.block ? getTexture(blockId(f.block), f.side) : null;
+    ctx.save();
+    // Clip to the real projected quad: an affine fill only matches a
+    // parallelogram, so a large face in perspective needs the clip.
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
     ctx.closePath();
-    if (f.image) {
-      ctx.save();
+    if (image) {
       ctx.clip();
-      const a = p0, b = p1, c = p3;
+      const a = pts[0], b = pts[1], c = pts[3];
       const sx = (b[0] - a[0]) / 64, sy = (b[1] - a[1]) / 64;
       const ux = (c[0] - a[0]) / 64, uy = (c[1] - a[1]) / 64;
       ctx.setTransform(sx, sy, ux, uy, a[0], a[1]);
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(f.image, 0, 0, 64, 64);
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = `rgba(0,0,0,${(1 - f.shade).toFixed(2)})`;
-      ctx.fill();
-      ctx.restore();
+      ctx.drawImage(image, -6, -6, 76, 76);
+      ctx.fillStyle = `rgba(6,10,16,${f.shade})`;
+      ctx.fillRect(-6, -6, 76, 76);
     } else {
-      ctx.fillStyle = shadeHex(f.colour, f.shade);
+      ctx.fillStyle = shadeOf(f.colour, f.shade);
       ctx.fill();
+      // A soft top light sells the volume on flat colour parts.
+      if (f.side === 'top') {
+        ctx.fillStyle = 'rgba(255,255,255,.05)';
+        ctx.fill();
+      }
     }
-    if (f.emissive) {
+    ctx.restore();
+    if (f.node.id === this.hover && f.node.id !== this.selected) {
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(8, Math.abs(p1[0] - p0[0])));
-      g.addColorStop(0, 'rgba(255,190,110,.30)');
-      g.addColorStop(1, 'rgba(255,140,60,0)');
-      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(139,232,218,.16)';
       ctx.fill();
       ctx.restore();
     }
-    ctx.strokeStyle = `rgba(6,10,16,${f.image ? 0.35 : 0.5})`;
-    ctx.lineWidth = Math.max(0.6, this.dpr * 0.6);
-    ctx.stroke();
-    ctx.restore();
   }
 
-  outline(w, cam, colour = '#8be8da') {
+  drawSelection(ctx, cam, w) {
+    const half = mul(w.size, 0.5);
     const pts = [];
     for (let i = 0; i < 8; i++) {
-      const local = [
-        (i & 1 ? 0.5 : -0.5) * w.size[0],
-        (i & 2 ? 0.5 : -0.5) * w.size[1],
-        (i & 4 ? 0.5 : -0.5) * w.size[2],
-      ];
-      const t = quatRotate(w.quat, local);
-      const p = this.project([w.pos[0] + t[0], w.pos[1] + t[1], w.pos[2] + t[2]], cam);
-      if (p) pts.push(p);
+      const c = [half[0] * (i & 1 ? 1 : -1), half[1] * (i & 2 ? 1 : -1), half[2] * (i & 4 ? 1 : -1)];
+      pts.push(this.project(add(w.pos, quatRotate(w.quat, c)), cam));
     }
-    if (pts.length < 8) return;
+    if (pts.some((p) => !p)) return;
     const edges = [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
-    const ctx = this.ctx;
     ctx.save();
-    ctx.strokeStyle = colour;
-    ctx.lineWidth = Math.max(1, this.dpr);
+    ctx.strokeStyle = 'rgba(139,232,218,.95)';
+    ctx.lineWidth = 1.6 * this.dpr;
+    ctx.setLineDash([5 * this.dpr, 4 * this.dpr]);
     ctx.beginPath();
-    for (const [a, b] of edges) {
-      ctx.moveTo(pts[a][0], pts[a][1]);
-      ctx.lineTo(pts[b][0], pts[b][1]);
+    for (const [i, j] of edges) {
+      ctx.moveTo(pts[i][0], pts[i][1]);
+      ctx.lineTo(pts[j][0], pts[j][1]);
     }
     ctx.stroke();
     ctx.restore();
   }
 
-  /** Which part is under this screen point, if any. */
-  pick(clientX, clientY) {
-    if (!this.scene) return null;
-    const rect = this.canvas.getBoundingClientRect();
-    const x = (clientX - rect.left) * this.dpr;
-    const y = (clientY - rect.top) * this.dpr;
-    const cam = this.camera();
-    const world = resolve(this.scene, this.time);
-    let best = null;
-    for (const w of world.values()) {
-      if (w.node.kind !== 'part') continue;
-      const centre = this.project(w.pos, cam);
-      if (!centre) continue;
-      const edge = this.project([w.pos[0] + w.size[0] * 0.6, w.pos[1], w.pos[2]], cam);
-      const radius = edge ? Math.max(10 * this.dpr, Math.hypot(edge[0] - centre[0], edge[1] - centre[1])) : 20 * this.dpr;
-      const d = Math.hypot(x - centre[0], y - centre[1]);
-      if (d < radius && (!best || centre[2] < best.z)) best = {node: w.node, z: centre[2]};
+  drawGizmo(ctx, cam) {
+    const list = this.handles();
+    if (!list.length) return;
+    const active = this.drag && this.drag.axis !== undefined ? {mode: this.drag.kind, axis: this.drag.axis} : this.hoverHandle;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const h of list) {
+      const isActive = active && active.axis === h.axis;
+      const colour = isActive ? '#ffffff' : h.colour;
+      ctx.strokeStyle = colour;
+      ctx.fillStyle = colour;
+      ctx.lineWidth = (isActive ? 4 : 2.4) * this.dpr;
+      if (this.mode === 'rotate' && h.ring.length) {
+        ctx.beginPath();
+        h.ring.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+        ctx.stroke();
+        continue;
+      }
+      ctx.beginPath();
+      ctx.moveTo(h.centre[0], h.centre[1]);
+      ctx.lineTo(h.tip[0], h.tip[1]);
+      ctx.stroke();
+      if (this.mode === 'scale') {
+        const s = 4.5 * this.dpr;
+        ctx.fillRect(h.tip[0] - s, h.tip[1] - s, s * 2, s * 2);
+      } else {
+        // Arrow head.
+        const ang = Math.atan2(h.tip[1] - h.centre[1], h.tip[0] - h.centre[0]);
+        const len = 11 * this.dpr;
+        ctx.beginPath();
+        ctx.moveTo(h.tip[0], h.tip[1]);
+        ctx.lineTo(h.tip[0] - Math.cos(ang - 0.42) * len, h.tip[1] - Math.sin(ang - 0.42) * len);
+        ctx.lineTo(h.tip[0] - Math.cos(ang + 0.42) * len, h.tip[1] - Math.sin(ang + 0.42) * len);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
-    return best ? best.node : null;
+    ctx.beginPath();
+    ctx.arc(list[0].centre[0], list[0].centre[1], 4 * this.dpr, 0, TAU);
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.fill();
+    ctx.restore();
   }
 
-  bind() {
-    const c = this.canvas;
-    let last = null;
-    c.addEventListener('pointerdown', (e) => {
-      const node = this.pick(e.clientX, e.clientY);
-      c.setPointerCapture?.(e.pointerId);
-      last = {x: e.clientX, y: e.clientY};
-      if (node) {
-        this.handlers.onSelect?.(node.id);
-        this.drag = {node, x: e.clientX, y: e.clientY, shift: e.shiftKey};
-      } else {
-        this.drag = {orbit: true, x: e.clientX, y: e.clientY};
-        this.handlers.onBackground?.();
-      }
-    });
-    c.addEventListener('pointermove', (e) => {
-      if (!last) {
-        const node = this.pick(e.clientX, e.clientY);
-        if (node?.id !== this.hover) { this.hover = node?.id || null; this.draw(); }
-        return;
-      }
-      const dx = e.clientX - last.x;
-      const dy = e.clientY - last.y;
-      last = {x: e.clientX, y: e.clientY};
-      if (this.drag?.orbit) {
-        this.targetYaw -= dx * 0.01;
-        this.targetPitch = clamp(this.targetPitch + dy * 0.008, -0.2, 1.32);
-      } else if (this.drag?.node) {
-        this.handlers.onDrag?.(this.drag.node.id, dx, dy, e.shiftKey || this.drag.shift);
-      }
-    });
-    const end = () => { last = null; this.drag = null; };
-    c.addEventListener('pointerup', end);
-    c.addEventListener('pointercancel', end);
-    c.addEventListener('pointerleave', () => { end(); if (this.hover) { this.hover = null; this.draw(); } });
-    c.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      this.targetDist = clamp(this.targetDist * (1 + Math.sign(e.deltaY) * 0.08), 2.4, 26);
-    }, {passive: false});
+  drawHud(ctx) {
+    if (!this.scene) return;
+    const parts = this.scene.nodes.filter((n) => n.kind === 'part').length;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.font = `${11 * this.dpr}px ui-sans-serif, system-ui, sans-serif`;
+    ctx.fillStyle = 'rgba(190,214,240,.6)';
+    ctx.textAlign = 'right';
+    ctx.fillText(`${parts} part${parts === 1 ? '' : 's'} · t ${this.time.toFixed(2)}s`, this.width * this.dpr - 12 * this.dpr, 18 * this.dpr);
+    ctx.restore();
   }
+}
+
+/* -- helpers ------------------------------------------------------------ */
+
+function invQuat(q) {
+  return [-q[0], -q[1], -q[2], q[3]];
+}
+
+function shadeOf(hex, shade) {
+  if (!hex) return shadeColour('#8be8da', shade);
+  return shadeColour(hex, shade);
+}
+
+function segDistance(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = dx * dx + dy * dy;
+  const t = len ? clamp(((px - x1) * dx + (py - y1) * dy) / len, 0, 1) : 0;
+  return Math.hypot(px - (x1 + dx * t), py - (y1 + dy * t));
+}
+
+/** Slab test of a ray against an oriented box. Returns the entry distance. */
+function rayBox(ray, centre, size, quat) {
+  const inv = invQuat(quat);
+  const o = quatRotate(inv, sub(ray.origin, centre));
+  const d = quatRotate(inv, ray.dir);
+  const half = mul(size, 0.5);
+  let tmin = -Infinity;
+  let tmax = Infinity;
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(d[i]) < 1e-8) {
+      if (o[i] < -half[i] || o[i] > half[i]) return null;
+      continue;
+    }
+    const inv2 = 1 / d[i];
+    let t1 = (-half[i] - o[i]) * inv2;
+    let t2 = (half[i] - o[i]) * inv2;
+    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+    tmin = Math.max(tmin, t1);
+    tmax = Math.min(tmax, t2);
+    if (tmin > tmax) return null;
+  }
+  return tmax < 0 ? null : Math.max(tmin, 0);
+}
+
+// Block names are what the studio stores; the texture manifest is keyed by id.
+let nameMap = null;
+function blockId(name) {
+  if (!nameMap) {
+    nameMap = new Map();
+    const list = BLOCK_IDS || {};
+    for (const [id, n] of Object.entries(list)) {
+      if (!nameMap.has(String(n).toLowerCase())) nameMap.set(String(n).toLowerCase(), Number(id));
+    }
+  }
+  const direct = nameMap.get(String(name).toLowerCase());
+  if (direct !== undefined) return direct;
+  const fallback = BUILTIN_BLOCK_IDS[String(name).toLowerCase()];
+  return fallback === undefined ? 1 : fallback;
+}
+
+const BUILTIN_BLOCK_IDS = {
+  stone: 28, 'grass block': 4, dirt: 2, sand: 5, sandstone: 38, gravel: 7, snow: 8,
+  clay: 6, 'maple log': 9, 'pine log': 10, 'maple leaves': 102, glass: 106,
+  'coal ore': 40, 'iron ore': 41, 'gold ore': 42, 'diamond ore': 45, magma: 471,
+  water: 126, 'white wool': 51, 'red wool': 65, 'blue wool': 62, 'black wool': 66,
+  'orange wool': 52, 'lime wool': 56,
+};
+
+let BLOCK_IDS = null;
+export function useBlockNames(names) {
+  BLOCK_IDS = names;
+  nameMap = null;
 }
