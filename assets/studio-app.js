@@ -255,7 +255,7 @@ function paintModel() {
   list.innerHTML = state.scene.nodes.map((n) => `
     <div class="model-row${n.id === state.selected ? ' is-selected' : ''}" data-id="${n.id}" style="--depth:${depthOf(n)}">
       <button type="button" class="model-name" data-select="${n.id}">
-        <span class="model-dot ${n.kind === 'group' ? 'is-group' : ''}"></span>
+        <span class="model-dot ${n.kind === 'group' ? 'is-group' : ''}" style="background:${n.kind === 'group' ? 'transparent' : n.type === 'Person' ? '#7fb7e8' : n.type === 'BloxdBlock' ? '#9ec3a1' : (n.colour || '#8be8da')}"></span>
         <span class="model-text">${escapeHtml(n.name)}</span>
         <span class="model-kind">${n.kind === 'group' ? 'group' : n.type === 'Person' ? 'person' : n.type === 'BloxdBlock' ? 'block' : 'box'}</span>
       </button>
@@ -263,6 +263,7 @@ function paintModel() {
     </div>`).join('') || '<p class="empty-note">Nothing yet — add a box, a block or a person.</p>';
   $('#modelSum').textContent = `${state.scene.nodes.length} node${state.scene.nodes.length === 1 ? '' : 's'}`;
   $('#stageCount').textContent = `${partsOf().length} part${partsOf().length === 1 ? '' : 's'}`;
+  $('#stageEmpty')?.toggleAttribute('hidden', partsOf().length > 0);
   const sel = selectedNode();
   $('#inspectorTitle').textContent = sel ? sel.name : 'Nothing selected';
 }
@@ -283,6 +284,8 @@ const round = (v) => Math.round(v * 1000) / 1000;
 
 function paintInspector() {
   const node = selectedNode();
+  const title = $('#inspectorTitle');
+  if (title) title.textContent = node ? 'Inspector' : 'Nothing selected';
   const box = $('#inspector');
   if (!node) {
     box.innerHTML = `
@@ -383,7 +386,7 @@ function paintTimeline() {
   const nodes = state.scene.nodes;
   const body = nodes.map((n) => {
     const keys = (n.keys || []).map((k) => `
-      <button type="button" class="tl-key${Math.abs(k.t - state.time) < 0.004 ? ' is-here' : ''}" data-key="${n.id}" data-t="${k.t}" style="left:${k.t * px}px" title="${n.name} at ${k.t}s (${k.ease})"></button>`).join('');
+      <button type="button" class="tl-key${Math.abs(k.t - state.time) < 0.004 ? ' is-here' : ''}" data-key="${n.id}" data-t="${k.t}" data-ease="${k.ease}" style="left:${k.t * px}px" title="${n.name} at ${k.t}s (${k.ease})"></button>`).join('');
     return `<div class="tl-row${n.id === state.selected ? ' is-selected' : ''}" data-row="${n.id}">
       <button type="button" class="tl-label" data-select="${n.id}">${escapeHtml(n.name)}</button>
       <div class="tl-track" data-track="${n.id}" style="width:${width}px">${keys}</div>
@@ -410,7 +413,11 @@ function seek(t, { clampTo = true } = {}) {
 function paintBlockAtTime() {
   // Kept for the animation variant: the play button says what is happening.
   const btn = $('#playBtn');
-  if (btn) btn.textContent = state.playing ? 'Pause' : 'Play';
+  if (!btn) return;
+  const use = btn.querySelector('use');
+  if (use) use.setAttribute('href', `../../assets/icons.svg#${state.playing ? 'pause' : 'play'}`);
+  btn.setAttribute('aria-label', state.playing ? 'Pause' : 'Play');
+  btn.dataset.tip = state.playing ? 'Pause · Space' : 'Play · Space';
 }
 
 function syncEase() {
@@ -486,6 +493,7 @@ function bind() {
     if (btn) addBlock(btn.dataset.block);
   });
 
+  let lastRowClick = {id: null, t: 0};
   $('#modelList').addEventListener('click', (e) => {
     const del = e.target.closest('[data-delete]');
     if (del) {
@@ -498,8 +506,18 @@ function bind() {
       return;
     }
     const sel = e.target.closest('[data-select]');
-    if (sel) select(sel.dataset.select);
+    if (!sel) return;
+    // Two clicks on the same row inside half a second centre that node. The
+    // list re-renders on every click, so the timing is kept by hand.
+    const id = sel.dataset.select;
+    const now = performance.now();
+    const twice = lastRowClick.id === id && now - lastRowClick.t < 420;
+    lastRowClick = {id, t: now};
+    select(id);
+    if (twice) view.frame(id);
   });
+
+
 
   $$('.mcard-head').forEach((head) => {
     head.addEventListener('click', () => {
@@ -521,6 +539,22 @@ function bind() {
   });
   $('#snapBox').addEventListener('change', (e) => { state.snap = e.target.checked; view.setSnap(state.snap); });
   $('#frameBtn').addEventListener('click', () => view.frame());
+  $('#gridBtn')?.addEventListener('click', (e) => {
+    const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+    e.currentTarget.setAttribute('aria-pressed', String(on));
+    view.setGrid(on);
+  });
+  $('#zenBtn')?.addEventListener('click', (e) => {
+    const on = !document.body.classList.contains('is-zen');
+    document.body.classList.toggle('is-zen', on);
+    e.currentTarget.setAttribute('aria-pressed', String(on));
+    requestAnimationFrame(() => { view.resize(); });
+  });
+  // The hint chips have done their job once the view has been touched.
+  const hints = $('#stageHints');
+  const dropHints = () => hints?.classList.add('is-gone');
+  $('#view')?.addEventListener('pointerdown', dropHints, {once: true});
+  $('#view')?.addEventListener('wheel', dropHints, {once: true, passive: true});
 
   $('#playBtn').addEventListener('click', togglePlay);
   $('#loopBox').addEventListener('change', (e) => { state.loop = e.target.checked; });
@@ -655,7 +689,9 @@ function bind() {
     view.frame();
     flash('New model');
   });
-  $('#saveModel')?.addEventListener('click', () => download(`${slug(state.scene.name)}.json`, JSON.stringify(state.scene, null, 2), 'application/json'));
+  $('#saveModel')?.addEventListener('click', saveModel);
+  $('#libraryBtn')?.addEventListener('click', () => { paintLibrary(); $('#libraryDialog')?.showModal(); });
+  $('#libraryList')?.addEventListener('click', onLibraryClick);
   $('#openModelFile')?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -682,6 +718,94 @@ function bind() {
   window.addEventListener('resize', () => { view.resize(); paintTimeline(); });
 }
 
+
+/* --------------------------------------------------------- model library */
+
+const LIBRARY = 'bloxdtools.mesh.library.v1';
+
+const readLibrary = () => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LIBRARY) || '[]');
+    return Array.isArray(raw) ? raw.filter((m) => m && m.scene && m.scene.nodes) : [];
+  } catch { return []; }
+};
+
+const writeLibrary = (list) => {
+  try { localStorage.setItem(LIBRARY, JSON.stringify(list.slice(0, 24))); } catch { /* full or private */ }
+};
+
+function saveModel() {
+  const scene = state.scene;
+  const list = readLibrary();
+  const entry = {id: `m${Date.now().toString(36)}`, name: scene.name || 'Untitled model', at: Date.now(), scene};
+  const named = list.findIndex((m) => m.name === entry.name);
+  if (named >= 0) list[named] = {...entry, id: list[named].id};
+  else list.unshift(entry);
+  writeLibrary(list);
+  download(`${slug(scene.name)}.json`, JSON.stringify(scene, null, 2), 'application/json');
+  flash('Saved to this browser and downloaded');
+  paintLibrary();
+}
+
+function paintLibrary() {
+  const list = $('#libraryList');
+  if (!list) return;
+  const models = readLibrary();
+  list.classList.toggle('is-empty', !models.length);
+  if (!models.length) {
+    list.innerHTML = '<p class="empty-note">Nothing saved yet. <b>Save</b> puts the model you are working on here.</p>';
+    return;
+  }
+  list.innerHTML = '';
+  for (const model of models) {
+    const card = document.createElement('div');
+    card.className = 'example-card library-card';
+    card.dataset.model = model.id;
+    const canvas = document.createElement('canvas');
+    canvas.className = 'example-thumb';
+    canvas.width = 168;
+    canvas.height = 105;
+    try { drawSceneThumb(canvas, model.scene); } catch { /* a broken entry must not break the dialog */ }
+    const b = document.createElement('b');
+    b.textContent = model.name;
+    const meta = document.createElement('span');
+    meta.textContent = `${model.scene.nodes.length} node${model.scene.nodes.length === 1 ? '' : 's'} · ${new Date(model.at).toLocaleDateString()}`;
+    const row = document.createElement('div');
+    row.className = 'library-actions';
+    row.innerHTML = '<button type="button" class="tb" data-open-model>Open</button><button type="button" class="tb danger" data-drop-model>Delete</button>';
+    card.append(canvas, b, meta, row);
+    list.append(card);
+  }
+}
+
+function onLibraryClick(event) {
+  const card = event.target.closest('[data-model]');
+  if (!card) return;
+  const models = readLibrary();
+  const model = models.find((m) => m.id === card.dataset.model);
+  if (!model) return;
+  if (event.target.closest('[data-drop-model]')) {
+    writeLibrary(models.filter((m) => m.id !== model.id));
+    paintLibrary();
+    flash('Model removed');
+    return;
+  }
+  if (event.target.closest('[data-open-model]') || event.target === card || event.target.tagName === 'CANVAS') {
+    mutate(() => { state.scene = JSON.parse(JSON.stringify(model.scene)); state.selected = null; });
+    seek(0);
+    view.frame();
+    $('#libraryDialog')?.close();
+    flash(`${model.name} opened`);
+  }
+}
+
+/** The same isometric sketch the examples use, for a whole scene. */
+function drawSceneThumb(canvas, scene) {
+  const parts = (scene.nodes || []).filter((n) => n.kind !== 'group');
+  const body = parts.find((n) => n.colour && !/ribbon|bow/i.test(n.name)) || parts.find((n) => n.colour) || {colour: '#7fe7d6'};
+  drawExampleThumb(canvas, {build: () => scene}, body.colour);
+}
+
 /* ------------------------------------------------------- examples */
 
 const mixHex = (hex, k) => {
@@ -691,10 +815,10 @@ const mixHex = (hex, k) => {
 };
 
 /** A tiny isometric cube in the preset's own colour, so cards read at a glance. */
-function drawExampleThumb(canvas, preset) {
+function drawExampleThumb(canvas, preset, override) {
   const scene = preset.build();
   const parts = scene.nodes.filter((n) => n.type !== 'Group');
-  const body = parts.find((n) => n.colour && !/ribbon|bow/i.test(n.name)) || {colour: '#59c9b4'};
+  const body = override ? {colour: override} : parts.find((n) => n.colour && !/ribbon|bow/i.test(n.name)) || {colour: '#59c9b4'};
   const ribbon = parts.find((n) => /ribbon|bow/i.test(n.name));
   const c = canvas.getContext('2d');
   const w = canvas.width, h = canvas.height;
@@ -791,8 +915,10 @@ function onKey(e) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSelected(); return; }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); download(`${slug(state.scene.name)}.json`, JSON.stringify(state.scene, null, 2), 'application/json'); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveModel(); return; }
   if (typing) return;
+  if (e.key === '?' || (e.shiftKey && e.key === '/')) { e.preventDefault(); $('#shortcutsDialog')?.showModal(); return; }
+  if (e.key === 'Escape') { state.selected = null; refresh(); return; }
   if (e.key === ' ') { e.preventDefault(); togglePlay(); }
   else if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault();
@@ -801,7 +927,7 @@ function onKey(e) {
   else if (e.key.toLowerCase() === 'w') setMode('translate');
   else if (e.key.toLowerCase() === 'e') setMode('rotate');
   else if (e.key.toLowerCase() === 'r') setMode('scale');
-  else if (e.key.toLowerCase() === 'f') view.frame();
+  else if (e.key.toLowerCase() === 'f') view.frame(state.selected || undefined);
   else if (e.key === 'ArrowLeft') { e.preventDefault(); seek(state.time - (e.shiftKey ? 0.5 : 0.05)); }
   else if (e.key === 'ArrowRight') { e.preventDefault(); seek(state.time + (e.shiftKey ? 0.5 : 0.05)); }
   else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {

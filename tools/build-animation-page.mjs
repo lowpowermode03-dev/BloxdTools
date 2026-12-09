@@ -16,15 +16,14 @@ const LEDE = 'The same builder with the timeline in front. Scrub the show, pose 
 const swaps = [
   ['data-studio="mesh"', 'data-studio="animation"'],
   ['<title>Mesh Studio', '<title>Animation Studio'],
-  ['<a class="brand" href="../../"><img src="../../assets/logo.svg" width="32" height="32" alt="">BloxdTools <span class="crumb">Mesh Studio</span></a>',
-   '<a class="brand" href="../../"><img src="../../assets/logo.svg" width="32" height="32" alt="">BloxdTools <span class="crumb">Animation Studio</span></a>'],
+  ['<span class="crumb">Mesh Studio</span>', '<span class="crumb">Animation Studio</span>'],
   ['<nav><a href="../../">All tools</a><a href="../animation/">Animation Studio</a>',
    '<nav><a href="../../">All tools</a><a href="../mesh/">Mesh Studio</a>'],
-  ['<svg aria-hidden="true"><use href="../../assets/icons.svg#mesh"/></svg><span>CREATE / MESH</span>',
-   '<svg aria-hidden="true"><use href="../../assets/icons.svg#animation"/></svg><span>CREATE / ANIMATION</span>'],
+  ['<svg aria-hidden="true"><use href="../../assets/icons.svg#mesh"/></svg><span>Create / Mesh</span>',
+   '<svg aria-hidden="true"><use href="../../assets/icons.svg#animation"/></svg><span>Create / Animation</span>'],
   ['<h1>Mesh Studio</h1>', '<h1>Animation Studio</h1>'],
-  ['Build a Bloxd mesh out of <b>colour boxes</b>, <b>any textured block</b> and <b>people</b>, move it with real 3D handles, key it in time, then export the code that puts it in your world. Nothing is uploaded.', LEDE],
-  ['aria-expanded="true">Model <span class="mcard-sum" id="modelSum">', 'aria-expanded="true">Scene <span class="mcard-sum" id="modelSum">'],
+  ['Colour boxes, any textured block, people. Drag the handles to pose it, key it on the timeline, then paste the generated code into World Code.', LEDE],
+  ['<span class="mcard-title">Model</span>', '<span class="mcard-title">Scene</span>'],
 ];
 
 let out = source;

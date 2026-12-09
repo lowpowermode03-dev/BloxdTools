@@ -239,8 +239,26 @@ try{
  const t1=await page.evaluate(()=>window.meshStudio.time);
  ok('animation studio plays the timeline',t1>t0||t1===0);
  await page.locator('#playBtn').click();
- ok('play button pauses',(await page.locator('#playBtn').textContent()).trim()==='Play');
+ ok('play button pauses',(await page.locator('#playBtn').getAttribute('aria-label'))==='Play');
  ok('timeline rows name every part',await page.locator('.tl-row .tl-label').count()>1);
+ // The stage chrome: grid toggle, zen mode and the saved-model library.
+ await page.goto(root+'/tools/mesh/');
+ await page.waitForFunction(()=>!!window.meshStudio);
+ ok('the grid can be switched off',await page.evaluate(async()=>{document.querySelector('#gridBtn').click();const off=!window.meshStudio.view.grid;document.querySelector('#gridBtn').click();return off&&window.meshStudio.view.grid;}));
+ await page.locator('#zenBtn').click();
+ ok('zen mode hides the rails',await page.evaluate(()=>document.body.classList.contains('is-zen')&&getComputedStyle(document.querySelector('.mesh-side')).display==='none'));
+ await page.locator('#zenBtn').click();
+ ok('zen mode restores the rails',await page.evaluate(()=>!document.body.classList.contains('is-zen')));
+ const [modelDownload]=await Promise.all([page.waitForEvent('download'),page.locator('#saveModel').click()]);
+ ok('saving downloads a model file',modelDownload.suggestedFilename().endsWith('.json'));
+ await page.locator('#libraryBtn').click();
+ await page.waitForTimeout(200);
+ ok('the saved model lands in the library',await page.locator('#libraryList .library-card').count()===1);
+ const [savedRow]=await page.locator('#libraryList .library-card b').allTextContents();
+ ok('the library remembers the model name',/Spinning sword|sword/i.test(savedRow||''));
+ await page.locator('#libraryList [data-open-model]').first().click();
+ await page.waitForTimeout(200);
+ ok('opening a library model closes the dialog',await page.evaluate(()=>!document.querySelector('#libraryDialog').open));
  ok('no browser exceptions',errors.length===0);
  console.log(`\n${passed} browser checks passed`);
 }finally{await browser.close();}

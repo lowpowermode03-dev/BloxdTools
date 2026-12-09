@@ -43,6 +43,26 @@ const LIMBS = {
   pointing: {armL: [0, 0, 0], armR: [96, 0, 0], legL: [0, 0, 0], legR: [0, 0, 0], body: 0},
 };
 
+function convexHull(points) {
+  const pts = points.map((p) => [p[0], p[1]]).sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]));
+  if (pts.length < 3) return pts;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  lower.pop();
+  upper.pop();
+  return lower.concat(upper);
+}
+
 function quatAxisAngle(axis, deg) {
   const h = (deg * Math.PI) / 360;
   const s = Math.sin(h);
@@ -64,6 +84,7 @@ export class MeshView {
     this.selected = null;
     this.mode = 'translate';
     this.snap = false;
+    this.grid = true;
     this.handlers = handlers;
     this.yaw = 0.7;
     this.pitch = 0.52;
@@ -88,6 +109,7 @@ export class MeshView {
   setSelected(id) { this.selected = id; this.draw(); }
   setMode(mode) { this.mode = mode; this.draw(); }
   setSnap(on) { this.snap = !!on; }
+  setGrid(on) { this.grid = !!on; this.draw(); }
   invalidate() { this.draw(); }
 
   resize() {
@@ -153,15 +175,23 @@ export class MeshView {
     return {origin: cam.eye, dir};
   }
 
-  frame() {
-    const b = this.modelBounds();
+  frame(id) {
+    let only = null;
+    if (id && this.scene) {
+      // A group frames everything hanging off it.
+      only = new Set([id]);
+      for (let pass = 0; pass < 12; pass++) {
+        for (const n of this.scene.nodes) if (n.parent && only.has(n.parent)) only.add(n.id);
+      }
+    }
+    const b = this.modelBounds(this.time, only);
     const size = Math.max(1, Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]));
     this.target = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
-    this.dist = clamp(size * 1.95 + 0.9, 2.4, 60);
+    this.dist = clamp(size * 2.15 + 1.4, 2.8, 80);
     this.draw();
   }
 
-  modelBounds(t = this.time) {
+  modelBounds(t = this.time, only = null) {
     if (!this.scene || !this.scene.nodes.length) return {min: [-1, 0, -1], max: [1, 1, 1]};
     const world = resolve(this.scene, t);
     const min = [Infinity, Infinity, Infinity];
@@ -169,6 +199,7 @@ export class MeshView {
     for (const [id, w] of world) {
       const node = this.scene.nodes.find((n) => n.id === id);
       if (!node || node.kind !== 'part') continue;
+      if (only && !only.has(id)) continue;
       const half = mul(w.size, 0.5);
       for (let i = 0; i < 8; i++) {
         const corner = [half[0] * (i & 1 ? 1 : -1), half[1] * (i & 2 ? 1 : -1), half[2] * (i & 4 ? 1 : -1)];
@@ -510,18 +541,24 @@ export class MeshView {
 
     const cam = this.camera();
     this.drawGround(ctx, cam);
+    // A soft vignette settles the floor into the backdrop.
+    const vign = ctx.createRadialGradient(W * 0.5, H * 0.44, Math.min(W, H) * 0.18, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
+    vign.addColorStop(0, 'rgba(8,13,19,0)');
+    vign.addColorStop(1, 'rgba(8,13,19,.55)');
+    ctx.fillStyle = vign;
+    ctx.fillRect(0, 0, W, H);
 
     if (!this.scene) return;
     const world = resolve(this.scene, this.time);
-    const faces = [];
+    const solids = [];
     for (const node of this.scene.nodes) {
       if (node.kind !== 'part' || node.hidden) continue;
       const w = world.get(node.id);
       if (!w) continue;
-      this.collectPart(node, w, cam, faces);
+      this.collectPart(node, w, cam, solids);
     }
-    faces.sort((a, b) => b.z - a.z);
-    for (const f of faces) this.paintFace(ctx, f);
+    solids.sort((a, b) => b.z - a.z);
+    for (const solid of solids) this.paintSolid(ctx, solid);
 
     this.drawGroundShadow(ctx, cam, world);
 
@@ -536,15 +573,21 @@ export class MeshView {
     const step = 1;
     ctx.save();
     ctx.lineWidth = 1 * this.dpr;
-    for (let i = -extent; i <= extent; i += step) {
-      const major = i % 5 === 0;
-      ctx.strokeStyle = major ? 'rgba(122,168,214,.32)' : 'rgba(96,130,170,.16)';
-      const a = this.project([i, 0, -extent], cam);
-      const b = this.project([i, 0, extent], cam);
-      const c = this.project([-extent, 0, i], cam);
-      const d = this.project([extent, 0, i], cam);
-      if (a && b) { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
-      if (c && d) { ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.stroke(); }
+    if (this.grid) {
+      for (let i = -extent; i <= extent; i += step) {
+        const major = i % 5 === 0;
+        // Lines fade out towards the horizon so the floor has no hard edge.
+        const fade = 1 - Math.abs(i) / (extent + 3);
+        ctx.strokeStyle = major
+          ? `rgba(122,168,214,${(0.3 * fade).toFixed(3)})`
+          : `rgba(96,130,170,${(0.17 * fade).toFixed(3)})`;
+        const a = this.project([i, 0, -extent], cam);
+        const b = this.project([i, 0, extent], cam);
+        const c = this.project([-extent, 0, i], cam);
+        const d = this.project([extent, 0, i], cam);
+        if (a && b) { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+        if (c && d) { ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.stroke(); }
+      }
     }
     // The two world axes through the origin.
     const o = this.project([0, 0, 0], cam);
@@ -632,24 +675,65 @@ export class MeshView {
       }
       const proj = corners.map((c) => this.project(c, cam));
       if (proj.some((p) => !p)) continue;
+      const front = [];
+      let nearest = null;
       for (const [name, f] of FACE_LIST) {
         const nrm = quatRotate(box.quat, f.n);
         const centre = add(box.pos, quatRotate(box.quat, [f.n[0] * half[0], f.n[1] * half[1], f.n[2] * half[2]]));
-        if (dot(nrm, sub(cam.eye, centre)) <= 0.001) continue;
         const quad = f.c.map((c) => add(box.pos, quatRotate(box.quat, [half[0] * (c[0] * 2 - 1), half[1] * (c[1] * 2 - 1), half[2] * (c[2] * 2 - 1)])));
         const pts = quad.map((p) => this.project(p, cam));
         if (pts.some((p) => !p)) continue;
         const z = (pts[0][2] + pts[1][2] + pts[2][2] + pts[3][2]) / 4;
-        out.push({
+        const face = {
           pts, z, node, box,
           colour: box.colour,
           block: box.block,
           side: name === 'top' || name === 'bottom' ? 'top' : 'side',
           shade: f.shade,
           emissive: box.emissive,
-        });
+        };
+        if (!nearest || z < nearest.z) nearest = face;
+        // A face is drawn when it looks at the camera; a camera inside the box
+        // would cull every face and punch a hole through the model.
+        if (dot(nrm, sub(cam.eye, centre)) > 0.001) front.push(face);
       }
+      if (!front.length && nearest) front.push(nearest);
+      if (!front.length) continue;
+      front.sort((a, b) => b.z - a.z);
+      out.push({
+        z: Math.min(...front.map((f) => f.z)),
+        hull: convexHull(proj),
+        faces: front,
+        box,
+        node,
+      });
     }
+  }
+
+  /**
+   * The solid behind the faces. Filling the silhouette first means the seam
+   * between two neighbouring boxes shows a block colour instead of the void,
+   * which is what made a wall of blocks look torn.
+   */
+  paintSolid(ctx, solid) {
+    const hull = solid.hull;
+    if (hull.length > 2) {
+      const cx = hull.reduce((a, p) => a + p[0], 0) / hull.length;
+      const cy = hull.reduce((a, p) => a + p[1], 0) / hull.length;
+      ctx.save();
+      ctx.beginPath();
+      for (let i = 0; i < hull.length; i++) {
+        const x = hull[i][0] + (hull[i][0] - cx) * 0.004;
+        const y = hull[i][1] + (hull[i][1] - cy) * 0.004;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      const base = solid.box.block ? averageColour(solid.box.block) : shadeOf(solid.box.colour, 0.78);
+      ctx.fillStyle = base;
+      ctx.fill();
+      ctx.restore();
+    }
+    for (const f of solid.faces) this.paintFace(ctx, f);
   }
 
   paintFace(ctx, f) {
@@ -777,6 +861,30 @@ export class MeshView {
 
 function invQuat(q) {
   return [-q[0], -q[1], -q[2], q[3]];
+}
+
+const averageCache = new Map();
+
+/** The mean colour of a block texture, used for the thin seam behind faces. */
+function averageColour(blockName) {
+  if (averageCache.has(blockName)) return averageCache.get(blockName);
+  const image = getTexture(blockId(blockName), 'side') || getTexture(blockId(blockName), 'top');
+  // Only remember a colour once the texture has actually decoded.
+  if (!image || !image.naturalWidth) return '#5a6b7a';
+  let colour = '#5a6b7a';
+  {
+    const c = document.createElement('canvas');
+    c.width = 1;
+    c.height = 1;
+    const ctx = c.getContext('2d', {willReadFrequently: true});
+    try {
+      ctx.drawImage(image, 0, 0, 1, 1);
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+      colour = `rgb(${r},${g},${b})`;
+    } catch { /* a tainted texture just keeps the fallback */ }
+  }
+  averageCache.set(blockName, colour);
+  return colour;
 }
 
 function shadeOf(hex, shade) {

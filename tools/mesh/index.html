@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Mesh Studio · BloxdTools</title>
   <meta name="description" content="Build a Bloxd mesh out of colour boxes, any textured block and people, move it with 3D handles, key it on a timeline and export the code that puts it in your world.">
-  <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../../assets/styles.css">
   <link rel="stylesheet" href="../../assets/workspace.css">
   <link rel="stylesheet" href="../../assets/studio.css">
@@ -13,53 +13,60 @@
 </head>
 <body class="studio-app" data-studio="mesh">
   <header class="topbar">
-    <a class="brand" href="../../"><img src="../../assets/logo.svg" width="32" height="32" alt="">BloxdTools <span class="crumb">Mesh Studio</span></a>
-    <nav><a href="../../">All tools</a><a href="../animation/">Animation Studio</a><a href="../shaders/">Shader Studio</a><span class="local-badge"><i></i> LOCAL PROCESSING</span></nav>
+    <a class="brand" href="../../"><img class="brand-mark" src="../../assets/logo.svg" width="30" height="30" alt=""><span class="brand-name">Bloxd<span>Tools</span></span><span class="crumb">Mesh Studio</span></a>
+    <nav><a href="../../">All tools</a><a href="../animation/">Animation Studio</a><a href="../shaders/">Shader Studio</a><span class="local-badge"><i></i>Runs offline</span></nav>
   </header>
 
   <main class="studio-shell mesh-shell">
     <div class="studio-intro">
-      <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#mesh"/></svg><span>CREATE / MESH</span></div>
+      <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#mesh"/></svg><span>Create / Mesh</span></div>
       <div class="studio-heading">
         <div>
           <h1>Mesh Studio</h1>
-          <p class="lede">Build a Bloxd mesh out of <b>colour boxes</b>, <b>any textured block</b> and <b>people</b>, move it with real 3D handles, key it in time, then export the code that puts it in your world. Nothing is uploaded.</p>
+          <p class="lede">Colour boxes, any textured block, people. Drag the handles to pose it, key it on the timeline, then paste the generated code into World Code.</p>
         </div>
-        <div class="studio-actions">
-          <button type="button" class="btn small" id="newModel">New</button>
-          <button type="button" class="btn small" id="undoBtn" disabled>Undo</button>
-          <button type="button" class="btn small" id="redoBtn" disabled>Redo</button>
-          <button type="button" class="btn small" id="saveModel">Save</button>
-          <label class="btn small" for="openModelFile">Open</label>
-          <input type="file" id="openModelFile" accept=".json,application/json" hidden>
-          <button type="button" class="btn small" id="shareBtn">Share link</button>
-          <button type="button" class="btn small" data-open="#examplesDialog">Examples</button>
-          <button type="button" class="btn primary" data-open="#exportDialog">Export code ↗</button>
-        </div>
+      </div>
+      <div class="toolbar" role="toolbar" aria-label="Model actions">
+        <button type="button" class="tb" id="newModel" data-tip="Start an empty model"><svg class="i"><use href="../../assets/icons.svg#file"/></svg><span>New</span></button>
+        <span class="tb-sep" aria-hidden="true"></span>
+        <button type="button" class="tb icon" id="undoBtn" disabled data-tip="Undo · Ctrl+Z" aria-label="Undo"><svg class="i"><use href="../../assets/icons.svg#undo"/></svg></button>
+        <button type="button" class="tb icon" id="redoBtn" disabled data-tip="Redo · Ctrl+Y" aria-label="Redo"><svg class="i"><use href="../../assets/icons.svg#redo"/></svg></button>
+        <span class="tb-sep" aria-hidden="true"></span>
+        <button type="button" class="tb" id="saveModel" data-tip="Download the model file · Ctrl+S"><svg class="i"><use href="../../assets/icons.svg#save"/></svg><span>Save</span></button>
+        <label class="tb" for="openModelFile" data-tip="Open a model file"><svg class="i"><use href="../../assets/icons.svg#folder"/></svg><span>Open</span></label>
+        <input type="file" id="openModelFile" accept=".json,application/json" hidden>
+        <button type="button" class="tb" id="libraryBtn" data-tip="Models kept in this browser"><svg class="i"><use href="../../assets/icons.svg#library"/></svg><span>Models</span></button>
+        <button type="button" class="tb" id="shareBtn" data-tip="Copy a link that rebuilds this model"><svg class="i"><use href="../../assets/icons.svg#link"/></svg><span>Share</span></button>
+        <span class="tb-spacer"></span>
+        <button type="button" class="tb" data-open="#examplesDialog" data-tip="Ready-made models"><svg class="i"><use href="../../assets/icons.svg#layers"/></svg><span>Examples</span></button>
+        <button type="button" class="btn primary" data-open="#exportDialog"><svg class="i"><use href="../../assets/icons.svg#code"/></svg><span>Export code</span></button>
       </div>
     </div>
 
     <div class="mesh-grid">
       <aside class="mesh-side">
         <section class="mcard">
-          <button type="button" class="mcard-head" aria-expanded="true">Add <span class="mcard-sum" id="blockCount">blocks</span></button>
+          <button type="button" class="mcard-head" aria-expanded="true"><span class="mcard-title">Add</span><span class="mcard-sum" id="blockCount">blocks</span></button>
           <div class="mcard-body">
             <div class="add-row">
-              <button type="button" class="btn tiny" id="addBox">+ Colour box</button>
-              <button type="button" class="btn tiny" id="addPerson">+ Person</button>
-              <button type="button" class="btn tiny" id="addGroup">+ Group</button>
+              <button type="button" class="tb" id="addBox"><svg class="i"><use href="../../assets/icons.svg#cube"/></svg><span>Box</span></button>
+              <button type="button" class="tb" id="addPerson"><svg class="i"><use href="../../assets/icons.svg#person"/></svg><span>Person</span></button>
+              <button type="button" class="tb" id="addGroup"><svg class="i"><use href="../../assets/icons.svg#group"/></svg><span>Group</span></button>
             </div>
-            <input id="blockSearch" type="search" placeholder="Search blocks" aria-label="Search blocks" autocomplete="off" spellcheck="false">
+            <div class="search-box">
+              <svg class="i" aria-hidden="true"><use href="../../assets/icons.svg#grid"/></svg>
+              <input id="blockSearch" type="search" placeholder="Search blocks" aria-label="Search blocks" autocomplete="off" spellcheck="false">
+            </div>
             <div id="blockList" class="block-list" role="listbox" aria-label="Blocks"></div>
           </div>
         </section>
 
         <section class="mcard">
-          <button type="button" class="mcard-head" aria-expanded="true">Model <span class="mcard-sum" id="modelSum">0 nodes</span></button>
+          <button type="button" class="mcard-head" aria-expanded="true"><span class="mcard-title">Model</span><span class="mcard-sum" id="modelSum">0 nodes</span></button>
           <div class="mcard-body">
             <div class="add-row">
-              <button type="button" class="btn tiny" data-dup>Duplicate</button>
-              <button type="button" class="btn tiny danger" data-del>Delete</button>
+              <button type="button" class="tb" data-dup><svg class="i"><use href="../../assets/icons.svg#copy"/></svg><span>Duplicate</span></button>
+              <button type="button" class="tb danger" data-del><svg class="i"><use href="../../assets/icons.svg#trash"/></svg><span>Delete</span></button>
             </div>
             <div id="modelList" class="model-list"></div>
           </div>
@@ -69,29 +76,44 @@
       <section class="mesh-stage">
         <div class="stage-bar">
           <div class="seg" id="modeSeg" role="group" aria-label="What the handles do">
-            <button type="button" data-mode="translate" aria-pressed="true" title="Move (W)">Move</button>
-            <button type="button" data-mode="rotate" aria-pressed="false" title="Turn (E)">Turn</button>
-            <button type="button" data-mode="scale" aria-pressed="false" title="Resize (R)">Resize</button>
+            <button type="button" data-mode="translate" aria-pressed="true" data-tip="Move · W"><svg class="i"><use href="../../assets/icons.svg#move"/></svg><span>Move</span></button>
+            <button type="button" data-mode="rotate" aria-pressed="false" data-tip="Turn · E"><svg class="i"><use href="../../assets/icons.svg#turn"/></svg><span>Turn</span></button>
+            <button type="button" data-mode="scale" aria-pressed="false" data-tip="Resize · R"><svg class="i"><use href="../../assets/icons.svg#resize"/></svg><span>Resize</span></button>
           </div>
-          <label class="switch"><input type="checkbox" id="snapBox"> Snap</label>
-          <button type="button" class="btn tiny" id="frameBtn" title="Centre the view (F)">Centre</button>
+          <span class="tb-sep" aria-hidden="true"></span>
+          <label class="switch"><input type="checkbox" id="snapBox"><span>Snap</span></label>
+          <button type="button" class="tb icon" id="gridBtn" aria-pressed="true" data-tip="Ground grid" aria-label="Ground grid"><svg class="i"><use href="../../assets/icons.svg#grid"/></svg></button>
+          <button type="button" class="tb icon" id="frameBtn" data-tip="Centre the model · F" aria-label="Centre the view"><svg class="i"><use href="../../assets/icons.svg#frame"/></svg></button>
+          <span class="tb-spacer"></span>
           <span class="stage-count" id="stageCount">0 parts</span>
+          <button type="button" class="tb icon" id="zenBtn" aria-pressed="false" data-tip="Hide the panels" aria-label="Hide the panels"><svg class="i"><use href="../../assets/icons.svg#expand"/></svg></button>
         </div>
         <div class="stage-canvas">
           <canvas id="view" aria-label="3D view of the mesh you are building"></canvas>
-          <p class="stage-hint">Drag to orbit · Scroll to zoom · Drag the coloured handles to move, turn or resize</p>
+          <div class="stage-empty" id="stageEmpty" hidden>
+            <b>Nothing on the stage yet</b>
+            <span>Add a colour box, pick a block on the left, or drop in a person.</span>
+          </div>
+          <div class="stage-hints" id="stageHints">
+            <span><b>Drag</b> orbit</span><span><b>Scroll</b> zoom</span><span><b>Right-drag</b> pan</span>
+          </div>
         </div>
         <div class="tl">
           <div class="tl-bar">
-            <button type="button" class="btn tiny" id="playBtn">Play</button>
-            <label class="tl-time">Time <input type="number" id="timeInput" min="0" step="0.05" value="0" inputmode="decimal"> s</label>
+            <button type="button" class="tb icon" id="playBtn" data-tip="Play · Space" aria-label="Play"><svg class="i"><use href="../../assets/icons.svg#play"/></svg></button>
+            <label class="tl-time"><span>Time</span><input type="number" id="timeInput" min="0" step="0.05" value="0" inputmode="decimal"><em>s</em></label>
             <span class="tl-total" id="tlTotal">/ 0s</span>
-            <label class="switch"><input type="checkbox" id="loopBox" checked> Loop</label>
-            <button type="button" class="btn tiny" id="addKeyBtn" title="Add a key here (K)">+ Key</button>
+            <span class="tb-sep" aria-hidden="true"></span>
+            <label class="switch"><input type="checkbox" id="loopBox" checked><span>Loop</span></label>
+            <span class="tb-spacer"></span>
             <select id="easeSel" class="tl-ease" aria-label="How the key eases"></select>
-            <button type="button" class="btn tiny" id="delKeyBtn" title="Delete the key here (Shift+Delete)">Remove key</button>
-            <span class="tl-spacer"></span>
-            <div class="seg"><button type="button" id="zoomOut" title="Show more time">−</button><button type="button" id="zoomIn" title="Show less time">+</button></div>
+            <button type="button" class="tb" id="addKeyBtn" data-tip="Key the part here · K"><svg class="i"><use href="../../assets/icons.svg#plus"/></svg><span>Key</span></button>
+            <button type="button" class="tb icon" id="delKeyBtn" data-tip="Remove the key here · Shift+Delete" aria-label="Remove key"><svg class="i"><use href="../../assets/icons.svg#trash"/></svg></button>
+            <span class="tb-sep" aria-hidden="true"></span>
+            <div class="seg small" aria-label="Timeline zoom">
+              <button type="button" id="zoomOut" data-tip="Show more time" aria-label="Zoom out">−</button>
+              <button type="button" id="zoomIn" data-tip="Show less time" aria-label="Zoom in">+</button>
+            </div>
           </div>
           <div class="tl-scroll"><div class="tl-rows" id="tlRows"></div></div>
         </div>
@@ -100,7 +122,7 @@
       <aside class="mesh-side mesh-side-right">
         <h2 class="inspector-title" id="inspectorTitle">Nothing selected</h2>
         <div id="inspector" class="inspector"></div>
-        <button type="button" class="btn small" data-open="#shortcutsDialog">Keyboard shortcuts</button>
+        <button type="button" class="rail-link" data-open="#shortcutsDialog"><svg class="i"><use href="../../assets/icons.svg#arrow"/></svg>Keyboard shortcuts</button>
       </aside>
     </div>
   </main>
@@ -108,10 +130,10 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <dialog id="exportDialog" class="studio-dialog">
-    <form method="dialog" class="dialog-head"><h2>Export code</h2><button class="dialog-close" aria-label="Close">Close</button></form>
+    <form method="dialog" class="dialog-head"><h2>Export code</h2><button class="dialog-close" aria-label="Close"><svg class="i"><use href="../../assets/icons.svg#close"/></svg></button></form>
     <div class="dialog-body">
       <div class="export-options">
-        <label class="field"><span class="field-label">For</span>
+        <label class="field"><span class="field-label">Target</span>
           <select id="exTarget">
             <option value="world">World Code — it keeps moving</option>
             <option value="block">Code block — appears when clicked</option>
@@ -125,32 +147,40 @@
             <option value="10">0.1 — smallest</option>
           </select>
         </label>
-        <p class="field-hint" id="exPlaceRow">Paste into World Code (F8). The model stands where you put it in the code; move <code>ORIGIN</code> to place it in the world.</p>
+        <p class="field-hint" id="exPlaceRow">Paste into World Code (F8). Move <code>ORIGIN</code> to place the model in the world.</p>
       </div>
       <div class="export-meter">
         <div class="export-bar"><i id="exMeter"></i></div>
         <span id="exChars">0 characters</span>
         <span id="exLines">0 lines</span>
       </div>
-      <p class="export-warn" id="exWarn" hidden>This model is over the Bloxd limit — delete some parts or use the smallest positions.</p>
+      <p class="export-warn" id="exWarn" hidden>Over the Bloxd limit — delete a few parts or round the positions harder.</p>
       <pre id="exCode" class="export-code" tabindex="0"></pre>
       <div class="dialog-actions">
-        <button type="button" class="btn small" id="exCopy">Copy code</button>
-        <button type="button" class="btn small" id="exDownload">Download .js</button>
+        <button type="button" class="tb" id="exCopy"><svg class="i"><use href="../../assets/icons.svg#copy"/></svg><span>Copy</span></button>
+        <button type="button" class="tb" id="exDownload"><svg class="i"><use href="../../assets/icons.svg#download"/></svg><span>Download .js</span></button>
       </div>
     </div>
   </dialog>
 
-  <dialog id="examplesDialog" class="studio-dialog">
-    <form method="dialog" class="dialog-head"><h2>Examples</h2><button class="dialog-close" aria-label="Close">Close</button></form>
+  <dialog id="libraryDialog" class="studio-dialog">
+    <form method="dialog" class="dialog-head"><h2>My models</h2><button class="dialog-close" aria-label="Close"><svg class="i"><use href="../../assets/icons.svg#close"/></svg></button></form>
     <div class="dialog-body">
-      <p class="field-hint">A ready-made model replaces what is in the studio. Save yours first if you want to keep it.</p>
+      <p class="field-hint">Kept in this browser only. Save puts the current model here and downloads a copy.</p>
+      <div class="example-grid library-grid" id="libraryList"></div>
+    </div>
+  </dialog>
+
+  <dialog id="examplesDialog" class="studio-dialog">
+    <form method="dialog" class="dialog-head"><h2>Examples</h2><button class="dialog-close" aria-label="Close"><svg class="i"><use href="../../assets/icons.svg#close"/></svg></button></form>
+    <div class="dialog-body">
+      <p class="field-hint">A ready-made model replaces what is on the stage. Save yours first if you want to keep it.</p>
       <div class="example-grid" id="examplesList"></div>
     </div>
   </dialog>
 
   <dialog id="shortcutsDialog" class="studio-dialog">
-    <form method="dialog" class="dialog-head"><h2>Keyboard</h2><button class="dialog-close" aria-label="Close">Close</button></form>
+    <form method="dialog" class="dialog-head"><h2>Keyboard</h2><button class="dialog-close" aria-label="Close"><svg class="i"><use href="../../assets/icons.svg#close"/></svg></button></form>
     <div class="dialog-body">
       <ul class="shortcut-list">
         <li><kbd>Space</kbd><span>Play or pause</span></li>
@@ -158,12 +188,13 @@
         <li><kbd>K</kbd><span>Key the part at this time</span></li>
         <li><kbd>Delete</kbd><span>Delete the selected part</span></li>
         <li><kbd>Shift</kbd><kbd>Delete</kbd><span>Delete the key at this time</span></li>
-        <li><kbd>←</kbd><kbd>→</kbd><span>Step the time (hold Shift for 0.5s)</span></li>
+        <li><kbd>←</kbd><kbd>→</kbd><span>Step the time (Shift for 0.5s)</span></li>
         <li><kbd>↑</kbd><kbd>↓</kbd><span>Lift the part up or down</span></li>
         <li><kbd>F</kbd><span>Centre the view</span></li>
         <li><kbd>Ctrl</kbd><kbd>Z</kbd><span>Undo · Ctrl+Y redo</span></li>
         <li><kbd>Ctrl</kbd><kbd>D</kbd><span>Duplicate</span></li>
         <li><kbd>Ctrl</kbd><kbd>S</kbd><span>Save the model</span></li>
+        <li><kbd>?</kbd><span>This list</span></li>
       </ul>
     </div>
   </dialog>
