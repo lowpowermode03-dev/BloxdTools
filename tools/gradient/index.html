@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gradient Lab · BloxdTools</title>
+  <meta name="description" content="Build a colour ramp and see which Bloxd blocks land closest to each step — for skies, sunsets, fading banners and lettering.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span><span class="crumb">/ Gradient Lab</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../patterns/">Pattern Lab</a>
+      <a href="../palette/">Palette Reader</a>
+      <a href="../pixelart/">Pixel Canvas</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#gradient"/></svg><span>CREATE / GRADIENT</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Gradient Lab</h1>
+        <p class="lab-lede">Two or three colours in, a row of blocks out. Each step snaps to the nearest real block, so you can see whether a fade reads as a fade before building it.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn" id="schemBtn" type="button">Download .bloxdschem</button>
+      </div>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Ramp</h2><span class="spacer"></span><span class="tag" id="rampTag">—</span></div>
+      <div class="panel-body">
+        <div class="fields">
+          <label class="field"><span class="lbl">From</span><input id="c1" type="color" value="#101b2e"></label>
+          <label class="field"><span class="lbl">Middle (optional)</span><input id="c2" type="color" value="#d9583b"></label>
+          <label class="field"><span class="lbl">To</span><input id="c3" type="color" value="#ffe6a8"></label>
+          <label class="field"><span class="lbl">Steps</span><input id="steps" type="number" min="2" max="32" value="12"></label>
+        </div>
+        <label class="check" style="margin-top:12px"><input id="useMid" type="checkbox" checked> Use the middle colour</label>
+        <div class="board" style="margin-top:14px">
+          <canvas id="board" width="512" height="96"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <div class="cols" style="margin-top:14px">
+      <section class="panel">
+        <div class="panel-head"><h2>Blocks</h2></div>
+        <div class="panel-body tight">
+          <div class="table-scroll" style="max-height:360px">
+            <table>
+              <thead><tr><th>Step</th><th>Hex</th><th>Closest block</th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Palette</h2><span class="spacer"></span><span class="tag" id="palTag">—</span></div>
+        <div class="panel-body">
+          <div id="distinct" class="chips"></div>
+          <p class="note" style="margin-top:12px" id="note">Block colours are the average of each texture, so a 12-step ramp often lands on only a handful of distinct blocks.</p>
+          <div class="row" style="margin-top:12px">
+            <button class="btn" id="copyHex" type="button">Copy hex ramp</button>
+            <button class="btn" id="copyBlocks" type="button">Copy block list</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module">
+    import {
+      $, on, int, clamp, hexToRgb, rgbToHex, mix, nearestBlock, paintGrid,
+      schematicFromGrid, download, copy, swatchHtml, blockName, toast, fmt,
+    } from '../../assets/lab.js';
+
+    /** Build the ramp: [{hex, rgb, block}] */
+    export function buildRamp(fromHex, midHex, toHex, steps, useMid) {
+      const from = hexToRgb(fromHex);
+      const to = hexToRgb(toHex);
+      const mid = hexToRgb(midHex);
+      const out = [];
+      for (let i = 0; i < steps; i++) {
+        const t = steps === 1 ? 0 : i / (steps - 1);
+        const rgb = useMid
+          ? (t < 0.5 ? mix(from, mid, t * 2) : mix(mid, to, (t - 0.5) * 2))
+          : mix(from, to, t);
+        out.push({ hex: rgbToHex(rgb), rgb, block: nearestBlock(rgb) });
+      }
+      return out;
+    }
+
+    function init() {
+      const read = () => ({
+        from: $('#c1').value,
+        mid: $('#c2').value,
+        to: $('#c3').value,
+        steps: clamp(int($('#steps').value, 12), 2, 32),
+        useMid: $('#useMid').checked,
+      });
+
+      let last = [];
+
+      function render() {
+        const s = read();
+        last = buildRamp(s.from, s.mid, s.to, s.steps, s.useMid);
+        const ids = Uint16Array.from(last.map((entry) => entry.block.id));
+        const cell = clamp(Math.floor(640 / s.steps), 8, 48);
+        paintGrid($('#board'), ids, s.steps, 1, { cell, grid: false, background: '#0b0e13' });
+        $('#board').style.height = `${cell}px`;
+
+        $('#rows').innerHTML = last.map((entry, i) => `
+          <tr>
+            <td class="dim">${i + 1}</td>
+            <td class="mono">${entry.hex}</td>
+            <td>${swatchHtml(entry.block.id)} ${blockName(entry.block.id)}</td>
+          </tr>`).join('');
+
+        const unique = [...new Map(last.map((entry) => [entry.block.id, entry.block])).values()];
+        $('#palTag').textContent = `${unique.length} distinct`;
+        $('#distinct').innerHTML = unique.map((block) => `<span class="chip">${swatchHtml(block.id)} ${blockName(block.id)}</span>`).join('');
+        $('#rampTag').textContent = `${s.steps} steps · ${unique.length} blocks`;
+        $('#note').textContent = unique.length < s.steps
+          ? `${s.steps} steps land on ${unique.length} different blocks — widen the gap between the end colours for more variety.`
+          : `Every step is its own block. Nice and smooth.`;
+      }
+
+      for (const el of [$('#c1'), $('#c2'), $('#c3'), $('#steps'), $('#useMid')]) {
+        on(el, el.type === 'checkbox' ? 'change' : 'input', render);
+      }
+
+      on($('#copyHex'), 'click', () => copy(last.map((entry) => entry.hex).join(', '), 'Hex ramp copied'));
+      on($('#copyBlocks'), 'click', () => copy(last.map((entry) => blockName(entry.block.id)).join('\n'), 'Block list copied'));
+
+      on($('#schemBtn'), 'click', () => {
+        const s = read();
+        const ids = Uint16Array.from(last.map((entry) => entry.block.id));
+        download(schematicFromGrid(ids, s.steps, 1, 'gradient'), `gradient-${s.steps}.bloxdschem`);
+        toast('Ramp saved');
+      });
+
+      window.gradientLab = { buildRamp };
+      render();
+    }
+
+    if (document.readyState !== 'loading') init(); else document.addEventListener('DOMContentLoaded', init);
+  </script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

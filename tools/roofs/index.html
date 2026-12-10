@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Roof Planner · BloxdTools</title>
+  <meta name="description" content="Plan a gable, hip, shed or flat roof row by row — how much each layer steps in, the blocks it takes and the height you end up with.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span>
+      <span class="crumb">/ Roof Planner</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../volume/">Build Volume</a>
+      <a href="../shapes/">Shape Lab</a>
+      <a href="../plan/">Footprint Planner</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#roof"/></svg><span>PLAN / ROOF PLANNER</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Roof Planner</h1>
+        <p class="lab-lede">A roof is a stack of shrinking rectangles. Set the span, the pitch and the overhang, and this lays every row out — width, depth, block count and the height the ridge lands at.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn" id="copyBtn" type="button">Copy plan</button>
+      </div>
+    </div>
+
+    <div class="cols side">
+      <section class="panel">
+        <div class="panel-head"><h2>Roof</h2></div>
+        <div class="panel-body">
+          <div class="field">
+            <span class="lbl">Type</span>
+            <select id="type">
+              <option value="gable">Gable (two slopes)</option>
+              <option value="hip">Hip (four slopes)</option>
+              <option value="shed">Shed (one slope)</option>
+              <option value="flat">Flat (one layer)</option>
+            </select>
+          </div>
+
+          <div class="fields" style="margin-top:12px">
+            <label class="field"><span class="lbl">Span (x)</span><input id="span" type="number" min="3" max="96" step="1" value="15"></label>
+            <label class="field" id="lengthField"><span class="lbl">Length (z)</span><input id="length" type="number" min="3" max="96" step="1" value="21"></label>
+            <label class="field"><span class="lbl">Rise per step</span><input id="pitch" type="number" min="1" max="4" step="1" value="1"></label>
+            <label class="field"><span class="lbl">Overhang</span><input id="overhang" type="number" min="0" max="6" step="1" value="1"></label>
+          </div>
+
+          <label class="check" style="margin-top:12px"><input id="stair" type="checkbox"> Stairs on the slopes (half blocks)</label>
+          <p class="note" style="margin-top:14px">Overhang is added on all four sides, so a 15-wide roof with 1 overhang covers 17.</p>
+        </div>
+      </section>
+
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-head"><h2>Totals</h2><span class="spacer"></span><span class="tag" id="roofTag">gable 17 × 23</span></div>
+          <div class="panel-body">
+            <div class="stats">
+              <div class="stat is-brand"><b id="outBlocks">—</b><span>blocks</span></div>
+              <div class="stat"><b id="outRows">—</b><span>rows</span></div>
+              <div class="stat"><b id="outHeight">—</b><span>ridge height</span></div>
+              <div class="stat"><b id="outStacks">—</b><span>stacks</span></div>
+            </div>
+            <div class="kv" style="margin-top:14px">
+              <div><span class="k">covered footprint</span><b id="outCover">—</b></div>
+              <div><span class="k">slope angle</span><b id="outAngle">—</b></div>
+              <div><span class="k">gable-end walls</span><b id="outGable">—</b></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Side view</h2></div>
+          <div class="panel-body">
+            <div class="board" style="display:block;max-height:220px;overflow:auto">
+              <canvas id="side" class="map" width="1" height="1"></canvas>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Row by row</h2><span class="spacer"></span><span class="tag" id="rowTag">—</span></div>
+      <div class="panel-body tight">
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Row</th><th class="num">Height (y)</th><th class="num">Width</th><th class="num">Depth</th><th class="num">Blocks</th><th class="num">Running total</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module" src="app.js"></script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Code Lint · BloxdTools</title>
+  <meta name="description" content="Paste Bloxd world code and see it against the code block limits — characters, lines, long lines and the mistakes that cost you a paste.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span><span class="crumb">/ Code Lint</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../snippets/">Snippet Vault</a>
+      <a href="../json/">JSON Studio</a>
+      <a href="../mesh/">Mesh Studio</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#lint"/></svg><span>INSPECT / CODE LINT</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Code Lint</h1>
+        <p class="lab-lede">World code lives in a code block with a hard 16,000 character and 500 line ceiling. Paste a script here and see how close it is, what is wasting space, and the patterns that usually break a paste.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn" id="minBtn" type="button">Strip comments</button>
+        <button class="btn" id="copyBtn" type="button">Copy</button>
+      </div>
+    </div>
+
+    <div class="cols wide-right">
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-head"><h2>Metrics</h2><span class="spacer"></span><span class="tag" id="verdict">empty</span></div>
+          <div class="panel-body">
+            <div class="stats">
+              <div class="stat is-brand"><b id="outChars">0</b><span>characters</span></div>
+              <div class="stat"><b id="outLines">0</b><span>lines</span></div>
+              <div class="stat"><b id="outLong">0</b><span>longest line</span></div>
+              <div class="stat"><b id="outSave">0</b><span>chars strippable</span></div>
+            </div>
+            <div class="kv" style="margin-top:14px">
+              <div><span class="k">limit used</span><b id="outPct">0% of 16,000</b></div>
+              <div><span class="k">blank lines</span><b id="outBlank">0</b></div>
+              <div><span class="k">comment lines</span><b id="outComments">0</b></div>
+              <div><span class="k">characters left</span><b id="outLeft">16,000</b></div>
+            </div>
+            <div style="margin-top:12px">
+              <div style="height:6px;border-radius:99px;background:#16202c;overflow:hidden">
+                <div id="meter" style="height:100%;width:0;background:#8be8da;transition:width .15s"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Warnings</h2><span class="spacer"></span><span class="tag" id="warnTag">none</span></div>
+          <div class="panel-body tight">
+            <div id="warns" class="stack" style="gap:8px"></div>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Script</h2><span class="spacer"></span><span class="status-line" id="status">paste world code</span></div>
+        <div class="panel-body">
+          <textarea id="code" spellcheck="false" style="min-height:460px" placeholder="// paste your World Code here"></textarea>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module">
+    import { $, on, fmt, copy, toast } from '../../assets/lab.js';
+
+    const LIMIT_CHARS = 16000;
+    const LIMIT_LINES = 500;
+
+    /** Pure analysis of a script. Exposed on window for testing. */
+    export function scan(text) {
+      const lines = text.split('\n');
+      let blank = 0, comments = 0, longest = 0, commentChars = 0;
+      lines.forEach((line) => {
+        const trimmed = line.trim();
+        if (!trimmed) blank++;
+        else if (trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*')) {
+          comments++;
+          commentChars += line.length + 1;
+        }
+        longest = Math.max(longest, line.length);
+      });
+
+      const warnings = [];
+      if (text.length > LIMIT_CHARS) warnings.push({ level: 'bad', text: `${fmt(text.length - LIMIT_CHARS)} characters over the 16,000 limit.` });
+      if (lines.length > LIMIT_LINES) warnings.push({ level: 'bad', text: `${lines.length - LIMIT_LINES} lines over the 500 line limit.` });
+      if (longest > 120) warnings.push({ level: 'warn', text: `Longest line is ${longest} characters — split it to stay readable in the block.` });
+      if (/\t/.test(text)) warnings.push({ level: 'warn', text: 'Tabs found. They render two columns wide in the code block and cost a character each.' });
+      if (/console\.log/.test(text)) warnings.push({ level: 'note', text: 'console.log calls do nothing in game — drop them before shipping.' });
+      if (/\bdebugger\b/.test(text)) warnings.push({ level: 'bad', text: 'A debugger statement will freeze the tick loop when devtools are open.' });
+      if (/\beval\s*\(/.test(text)) warnings.push({ level: 'warn', text: 'eval() is slow inside tick and usually hides a simpler branch.' });
+      lines.forEach((line, i) => {
+        if (/for\s*\([^)]*\)\s*\{\s*$/.test(line) && /for\s*\([^)]*\)/.test(lines[i + 1] || '')) {
+          warnings.push({ level: 'warn', text: `Nested loop at line ${i + 1}: inside tick this is O(n²) and will bill you every tick.` });
+        }
+      });
+      if (/setInterval\s*\([^,]+,\s*(?:[0-9]|[1-9][0-9])\s*\)/.test(text)) {
+        warnings.push({ level: 'warn', text: 'setInterval below 100 ms runs faster than the world can keep up — 1000 ms is one second.' });
+      }
+      const ids = [...text.matchAll(/["'`]([^"'`]{2,40})["'`]/g)].map((m) => m[1]);
+      const suspicious = ids.filter((s) => /\s{2,}/.test(s) || s !== s.trim());
+      if (suspicious.length) warnings.push({ level: 'note', text: `${suspicious.length} quoted string${suspicious.length === 1 ? ' has' : 's have'} stray spaces — block and item names are exact.` });
+
+      return {
+        chars: text.length,
+        lines: lines.length,
+        blank,
+        comments,
+        longest,
+        commentChars,
+        warnings,
+      };
+    }
+
+    /** Strip line and block comments plus trailing space; the code keeps working. */
+    export function stripComments(text) {
+      return text
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .split('\n')
+        .map((line) => {
+          // Keep URLs inside strings: only strip a // that is not in a string.
+          let out = '', inString = null, i = 0;
+          while (i < line.length) {
+            const ch = line[i];
+            if (inString) {
+              out += ch;
+              if (ch === '\\') { out += line[i + 1] || ''; i += 2; continue; }
+              if (ch === inString) inString = null;
+              i++;
+              continue;
+            }
+            if (ch === '"' || ch === "'" || ch === '`') { inString = ch; out += ch; i++; continue; }
+            if (ch === '/' && line[i + 1] === '/') break;
+            out += ch;
+            i++;
+          }
+          return out.replace(/\s+$/, '');
+        })
+        .filter((line) => line.trim())
+        .join('\n');
+    }
+
+    const codeEl = $('#code');
+    const warnEl = $('#warns');
+
+    const LEVEL = { bad: '#e2685f', warn: '#f0c481', note: '#8ea3b8' };
+
+    function render() {
+      const text = codeEl.value;
+      const info = scan(text);
+      $('#outChars').textContent = fmt(info.chars);
+      $('#outLines').textContent = fmt(info.lines);
+      $('#outLong').textContent = fmt(info.longest);
+      $('#outSave').textContent = fmt(info.commentChars);
+      $('#outBlank').textContent = fmt(info.blank);
+      $('#outComments').textContent = fmt(info.comments);
+      const left = LIMIT_CHARS - info.chars;
+      $('#outLeft').textContent = info.chars ? `${fmt(left)} ${left < 0 ? 'over' : 'left'}` : '16,000';
+      const pct = Math.min(100, Math.round((info.chars / LIMIT_CHARS) * 100));
+      $('#outPct').textContent = `${pct}% of 16,000`;
+      $('#meter').style.width = `${pct}%`;
+      $('#meter').style.background = info.chars > LIMIT_CHARS ? '#e2685f' : info.lines > LIMIT_LINES ? '#f0c481' : '#8be8da';
+      $('#verdict').textContent = !info.chars ? 'empty'
+        : info.chars > LIMIT_CHARS || info.lines > LIMIT_LINES ? 'over the limit'
+          : info.chars > LIMIT_CHARS * 0.85 ? 'nearly full' : 'fits';
+      $('#verdict').style.color = info.chars > LIMIT_CHARS || info.lines > LIMIT_LINES ? '#fa949e' : '';
+      $('#warnTag').textContent = info.warnings.length ? `${info.warnings.length} found` : 'none';
+      warnEl.innerHTML = info.warnings.length
+        ? info.warnings.map((w) => `<div style="display:flex;gap:9px;align-items:flex-start;padding:9px 11px;border:1px solid #24313f;border-radius:7px;background:#0f151e">
+            <span style="flex:none;width:6px;height:6px;margin-top:6px;border-radius:50%;background:${LEVEL[w.level]}"></span>
+            <span style="font-size:12px;line-height:1.6;color:#b8c8d8">${w.text}</span>
+          </div>`).join('')
+        : '<p class="note" style="padding:14px">Nothing to flag. Paste a script to check it.</p>';
+      $('#status').textContent = `${fmt(info.chars)} chars · ${fmt(info.lines)} lines`;
+    }
+
+    on(codeEl, 'input', render);
+    on($('#minBtn'), 'click', () => {
+      if (!codeEl.value.trim()) { toast('Nothing to strip'); return; }
+      const before = codeEl.value.length;
+      codeEl.value = stripComments(codeEl.value);
+      render();
+      toast(`Saved ${fmt(before - codeEl.value.length)} characters`);
+    });
+    on($('#copyBtn'), 'click', () => copy(codeEl.value, 'Script copied'));
+
+    window.codeLint = { scan, stripComments };
+    render();
+  </script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

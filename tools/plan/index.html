@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Footprint Planner · BloxdTools</title>
+  <meta name="description" content="Sketch a build site on a grid — drag out rectangles for each building and see the area, the coverage and the floor blocks you will need.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span>
+      <span class="crumb">/ Footprint Planner</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../volume/">Build Volume</a>
+      <a href="../waypoints/">Waypoints</a>
+      <a href="../heights/">Heightmap Planner</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#layout"/></svg><span>PLAN / FOOTPRINT</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Footprint Planner</h1>
+        <p class="lab-lede">Drag a rectangle for each building before you commit to a layout. Areas add up, overlaps stay visible, and the plan exports as JSON so you can come back to it later.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn" id="exportBtn" type="button">Export JSON</button>
+      </div>
+    </div>
+
+    <div class="cols wide-left">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Site</h2>
+          <span class="spacer"></span>
+          <span class="tag" id="siteTag">64 × 64</span>
+        </div>
+        <div class="panel-body">
+          <div class="row" style="margin-bottom:10px">
+            <label class="field" style="width:110px"><span class="lbl">Grid</span>
+              <select id="size">
+                <option value="32">32 × 32</option>
+                <option value="64" selected>64 × 64</option>
+                <option value="96">96 × 96</option>
+              </select>
+            </label>
+            <button class="btn" id="undoBtn" type="button">Undo</button>
+            <button class="btn" id="clearBtn" type="button">Clear</button>
+            <button class="btn quiet" id="deleteBtn" type="button" disabled>Delete selected</button>
+          </div>
+          <div class="board" id="boardWrap">
+            <canvas id="board" class="pointer" width="576" height="576" aria-label="Build footprint grid"></canvas>
+            <span class="board-hint">Drag to add · click to select</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-head"><h2>Area</h2></div>
+          <div class="panel-body">
+            <div class="stats">
+              <div class="stat is-brand"><b id="outArea">0</b><span>blocks of floor</span></div>
+              <div class="stat"><b id="outPieces">0</b><span>buildings</span></div>
+              <div class="stat"><b id="outCover">0%</b><span>site used</span></div>
+            </div>
+            <p class="note" style="margin-top:12px" id="planNote">Drag on the grid to outline your first building.</p>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Layout</h2><span class="spacer"></span><span class="tag" id="countTag">empty</span></div>
+          <div class="panel-body tight">
+            <div class="table-scroll" style="max-height:260px">
+              <table>
+                <thead><tr><th>#</th><th>Name</th><th class="num">Size</th><th class="num">Area</th></tr></thead>
+                <tbody id="rows"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module" src="app.js"></script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

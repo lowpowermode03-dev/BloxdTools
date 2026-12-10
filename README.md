@@ -1,11 +1,13 @@
 # BloxdTools
 
 **BloxdTools** is a free, browser-based toolbox for [Bloxd.io](https://bloxd.io) creators —
-a small suite of tools that each run entirely in your browser: a **Schematic Converter**
+a suite of 34 tools that each run entirely in your browser: a **Schematic Converter**
 (Minecraft ⇄ Bloxd), a **Bloxd Replay Extractor**, a **Map Painter** and a **Block
-Explorer**, plus coordinate and material calculators, an **Image → Schematic** converter,
-a **3D Voxel Studio**, a no-code **Shader Studio**, and a set of Bloxd studios for
-**meshes, animation, particles and music** that export code you can paste into a world.
+Explorer**, coordinate and material calculators, an **Image → Schematic** converter,
+a **3D Voxel Studio**, a no-code **Shader Studio**, studios for **meshes, animation,
+particles and music** that export code you can paste into a world, and a set of
+planner, inspector and generator labs for build planning, schematic forensics,
+texture reference and world-code snippets.
 Build tools are client-side: no uploads or build step. Update notifications use a
 private server endpoint.
 
@@ -191,6 +193,36 @@ place a note, drag to paint runs, and pick one of the eight in-game instruments
 Compare positions, measure distances, and find chunk coordinates. Estimate blocks,
 stacks, inventories, and chests for solid boxes, hollow shells, walls, or platforms.
 
+### Planner labs — `tools/{volume,shapes,roofs,plan,heights,waypoints,ticks}/`
+
+Seven pages for the questions that come up before you place a block. Build Volume
+counts solid, hollow, wall and floor fills (with stacks and a hand-placement estimate);
+Shape Lab writes layer maps for circles, spheres, cylinders, domes, pyramids and cones;
+Roof Planner lays out every row of a gable, hip, shed or flat roof; Footprint Planner
+sketches a site plan on a 32/64/96 grid and exports JSON; Heightmap Planner paints
+terrain and exports the heightmap as PNG or JSON; Waypoints stores labelled coordinates
+with a live distance readout; and Tick Clock converts between ticks, milliseconds and
+seconds (20 ticks = 1 s).
+
+### Inspector labs — `tools/{scheminfo,slices,textures,palette,notes,lint,json}/`
+
+Read-only pages. Schematic Inspector prints the header, size and palette of a
+`.bloxdschem`; Layer Slicer cuts one into per-layer maps; Texture Browser shows all
+158 block textures at 16×16; Palette Reader pulls the dominant colours out of an
+image; Note Reference lists every note from C3 to C7 with its frequency and playback
+rate (and a scale builder you can hear); Code Lint flags common world-code mistakes;
+JSON Studio formats, minifies and validates large data blobs.
+
+### Generator labs — `tools/{banner,pixelart,patterns,gradient,roulette,snippets}/`
+
+Small studios that write the thing for you. Banner Maker sets 5×7 block letters and
+exports a `.bloxdschem`; Pixel Canvas paints 2D art and converts it to a schematic;
+Pattern Lab tiles a floor with checker, stripe, border, ring, weave, diagonal or seeded
+noise and exports it; Gradient Lab ramps one block colour into another and writes the
+row as a schematic; Build Roulette rolls a seeded build prompt; and Snippet Vault holds
+the eight world-code fragments everyone rewrites (join chimes, tick timers, scoreboards)
+with live fields.
+
 ## Development
 
 ```bash
@@ -202,15 +234,18 @@ npm ci
 npm test
 ```
 
-The suite runs **174 checks** over golden fixture data kept in `tests/fixtures/`
+The suite runs **243 Node checks** over golden fixture data kept in `tests/fixtures/`
 (parsing, rewriting, codecs, byte-parity, chunk splitting, round-trips, block mappings,
-schematic writing and ZIP output).
+schematic writing, ZIP output and the small-lab maths), plus a **208-check browser
+smoke suite** (`node tests/browser-smoke.mjs`) that loads every page, checks it fits
+desktop and mobile viewports, and exercises each lab's controls.
 
 Layout:
 
 ```
 index.html               ← BloxdTools landing page (the toolbox)
-assets/                  ← shared theme + logo
+assets/                  ← shared theme, logo, lab sheet, palette + helper modules
+tools/lib/               ← schematic writing helpers shared by the labs
 tools/m2b/               ← Schematic Converter (ES modules, no build)
 tools/replay/            ← Bloxd Replay Extractor (decoder + viewer)
 tools/painter/           ← Map Painter (layer editor)

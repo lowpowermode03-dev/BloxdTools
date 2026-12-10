@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Palette Reader · BloxdTools</title>
+  <meta name="description" content="Drop an image and get its real colour palette — plus the closest Bloxd block for each colour, so you know what to farm before you build.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span><span class="crumb">/ Palette Reader</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../img2schem/">Image to Schematic</a>
+      <a href="../gradient/">Gradient Lab</a>
+      <a href="../textures/">Texture Browser</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#palette"/></svg><span>INSPECT / PALETTE</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Palette Reader</h1>
+        <p class="lab-lede">Reference art, a screenshot, a logo — drop it here and get the colours it is actually made of, mapped onto the nearest Bloxd blocks so you know what the build costs in materials.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn" id="copyBtn" type="button" disabled>Copy hex list</button>
+      </div>
+    </div>
+
+    <div class="cols wide-left">
+      <section class="panel">
+        <div class="panel-head"><h2>Image</h2><span class="spacer"></span><span class="tag" id="imgTag">no image</span></div>
+        <div class="panel-body">
+          <div class="row">
+            <label class="btn primary" style="cursor:pointer">Choose an image<input id="file" type="file" accept="image/*" hidden></label>
+            <label class="field" style="width:120px"><span class="lbl">Colours</span>
+              <select id="count"><option>6</option><option selected>8</option><option>12</option><option>16</option></select>
+            </label>
+          </div>
+          <div class="board" id="boardWrap" style="margin-top:12px;min-height:180px">
+            <canvas id="preview" style="max-height:420px"></canvas>
+            <span class="board-hint" id="hint">drop an image anywhere</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Palette</h2><span class="spacer"></span><span class="tag" id="palTag">—</span></div>
+        <div class="panel-body tight">
+          <div class="table-scroll" style="max-height:520px">
+            <table>
+              <thead><tr><th>Colour</th><th>Hex</th><th>Closest block</th><th class="num">Share</th></tr></thead>
+              <tbody id="rows"><tr><td colspan="4" class="dim">Nothing loaded yet.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module">
+    import {
+      $, on, copy, loadImageFromFile, imagePixels, rgbToHex, nearestBlock, swatchHtml, escapeHtml, toast,
+    } from '../../assets/lab.js';
+
+    /**
+     * Median-cut colour quantiser over RGB triples.
+     * @param {Array<[number,number,number]>} pixels
+     * @returns {Array<{rgb:number[], count:number}>}
+     */
+    export function medianCut(pixels, buckets) {
+      if (!pixels.length) return [];
+      let groups = [pixels];
+      while (groups.length < buckets) {
+        let target = -1;
+        let targetRange = -1;
+        groups.forEach((group, i) => {
+          if (group.length < 2) return;
+          const range = [0, 1, 2].reduce((best, c) => {
+            const values = group.map((p) => p[c]);
+            return Math.max(best, Math.max(...values) - Math.min(...values));
+          }, 0);
+          if (range > targetRange) { targetRange = range; target = i; }
+        });
+        if (target < 0) break;
+        const group = groups[target];
+        let channel = 0;
+        let spread = -1;
+        for (let c = 0; c < 3; c++) {
+          const values = group.map((p) => p[c]);
+          const range = Math.max(...values) - Math.min(...values);
+          if (range > spread) { spread = range; channel = c; }
+        }
+        const sorted = [...group].sort((a, b) => a[channel] - b[channel]);
+        const mid = Math.floor(sorted.length / 2);
+        groups = [...groups.slice(0, target), sorted.slice(0, mid), sorted.slice(mid), ...groups.slice(target + 1)];
+      }
+      return groups.filter((group) => group.length).map((group) => {
+        const sum = [0, 0, 0];
+        for (const pixel of group) {
+          sum[0] += pixel[0];
+          sum[1] += pixel[1];
+          sum[2] += pixel[2];
+        }
+        return { rgb: sum.map((value) => Math.round(value / group.length)), count: group.length };
+      }).sort((a, b) => b.count - a.count);
+    }
+
+    let palette = [];
+    let pixels = [];
+
+    function renderRows() {
+      const total = pixels.length || 1;
+      $('#rows').innerHTML = palette.map((entry) => {
+        const hex = rgbToHex(entry.rgb);
+        const match = nearestBlock(entry.rgb);
+        return `<tr>
+          <td><span class="swatch lg" style="background:${hex}"></span></td>
+          <td class="mono">${hex}</td>
+          <td>${swatchHtml(match.id)} ${escapeHtml(match.name)}</td>
+          <td class="num">${Math.round((entry.count / total) * 100)}%</td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="4" class="dim">Nothing loaded yet.</td></tr>';
+      $('#palTag').textContent = palette.length ? `${palette.length} colours` : 'none';
+      $('#copyBtn').disabled = !palette.length;
+    }
+
+    function recount() {
+      if (!pixels.length) return;
+      palette = medianCut(pixels, Number($('#count').value));
+      renderRows();
+    }
+
+    async function handle(file) {
+      if (!file) return;
+      try {
+        const image = await loadImageFromFile(file);
+        const shot = imagePixels(image, 480);
+        const preview = $('#preview');
+        preview.width = shot.w;
+        preview.height = shot.h;
+        preview.style.width = `${Math.min(shot.w, 380)}px`;
+        preview.getContext('2d').drawImage(shot.canvas, 0, 0);
+        $('#imgTag').textContent = `${file.name} · ${shot.w}×${shot.h}`;
+        $('#hint').hidden = true;
+
+        pixels = [];
+        for (let i = 0; i < shot.data.length; i += 12) {
+          if (shot.data[i + 3] < 125) continue;
+          pixels.push([shot.data[i], shot.data[i + 1], shot.data[i + 2]]);
+        }
+        recount();
+        toast(`${palette.length} colours found`);
+      } catch (error) {
+        toast(error.message || 'Could not read that image');
+      }
+    }
+
+    on($('#file'), 'change', (event) => {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      handle(file);
+    });
+    on($('#count'), 'change', recount);
+    on($('#copyBtn'), 'click', () => copy(palette.map((entry) => rgbToHex(entry.rgb)).join(', '), 'Hex list copied'));
+    on(window, 'dragover', (event) => event.preventDefault());
+    on(window, 'drop', (event) => {
+      event.preventDefault();
+      handle(event.dataTransfer?.files?.[0]);
+    });
+
+    window.paletteReader = { medianCut };
+  </script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

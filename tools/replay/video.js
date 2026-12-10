@@ -1,5 +1,5 @@
 import {getTexture,preloadTextures} from '../../assets/textures.js';
-import {paletteColor} from '../img2schem/palette.js';
+import {paletteColor} from '../../assets/palette.js';
 
 export function chooseVideoFormat(Recorder=globalThis.MediaRecorder){
  if(!Recorder?.isTypeSupported)return null;

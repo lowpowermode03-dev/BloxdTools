@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JSON Studio · BloxdTools</title>
+  <meta name="description" content="Format, minify and validate Bloxd JSON — schematic metadata, replay output, mesh files — without sending anything anywhere.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span><span class="crumb">/ JSON Studio</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../lint/">Code Lint</a>
+      <a href="../mesh/">Mesh Studio</a>
+      <a href="../replay/">Replay Extractor</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#braces"/></svg><span>INSPECT / JSON</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>JSON Studio</h1>
+        <p class="lab-lede">Every Bloxd side file — mesh saves, model libraries, replay meta — is JSON. Paste it to format, minify or find out which line broke it.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn" id="prettyBtn" type="button">Format</button>
+        <button class="btn" id="minBtn" type="button">Minify</button>
+        <button class="btn" id="saveBtn" type="button">Download</button>
+      </div>
+    </div>
+
+    <div class="cols">
+      <section class="panel">
+        <div class="panel-head"><h2>Input</h2><span class="spacer"></span><span class="tag" id="inTag">empty</span></div>
+        <div class="panel-body">
+          <textarea id="input" spellcheck="false" style="min-height:420px" placeholder='{"name":"My model"}'>{
+  "name": "Spinning sword",
+  "size": [1, 2.5, 0.4],
+  "parts": [
+    { "kind": "box", "colour": "#dbe7f5", "pos": [0, 1.2, 0] }
+  ]
+}</textarea>
+          <div class="row" style="margin-top:10px">
+            <label class="btn quiet" style="cursor:pointer">Load a file<input id="file" type="file" accept=".json,application/json" hidden></label>
+            <span class="status-line" id="status"></span>
+          </div>
+        </div>
+      </section>
+
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-head"><h2>Result</h2><span class="spacer"></span><span class="tag" id="outTag">—</span></div>
+          <div class="panel-body">
+            <div id="error" class="status-line err" hidden></div>
+            <pre id="output" class="mono" style="margin:0;max-height:420px;overflow:auto;font-size:12px;line-height:1.6;color:#c6d6e6;white-space:pre-wrap"></pre>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Shape</h2></div>
+          <div class="panel-body">
+            <div class="stats">
+              <div class="stat is-brand"><b id="outKeys">0</b><span>keys</span></div>
+              <div class="stat"><b id="outDepth">0</b><span>depth</span></div>
+              <div class="stat"><b id="outSize">0</b><span>bytes</span></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module">
+    import { $, on, fmt, downloadText, toast } from '../../assets/lab.js';
+
+    /** Count keys and depth of any JSON value. */
+    export function shape(value) {
+      let keys = 0, depth = 0;
+      const walk = (node, level) => {
+        depth = Math.max(depth, level);
+        if (Array.isArray(node)) node.forEach((child) => walk(child, level + 1));
+        else if (node && typeof node === 'object') {
+          for (const key of Object.keys(node)) { keys++; walk(node[key], level + 1); }
+        }
+      };
+      walk(value, 1);
+      return { keys, depth };
+    }
+
+    const input = $('#input');
+    let parsed = null;
+
+    function setError(message) {
+      const el = $('#error');
+      el.hidden = !message;
+      el.textContent = message || '';
+    }
+
+    function parseNow() {
+      const text = input.value.trim();
+      $('#inTag').textContent = text ? `${fmt(text.length)} chars` : 'empty';
+      if (!text) {
+        parsed = null;
+        setError('');
+        $('#output').textContent = '';
+        $('#outTag').textContent = '—';
+        $('#outKeys').textContent = '0';
+        $('#outDepth').textContent = '0';
+        $('#outSize').textContent = '0';
+        return null;
+      }
+      try {
+        parsed = JSON.parse(text);
+        setError('');
+        const info = shape(parsed);
+        $('#outKeys').textContent = fmt(info.keys);
+        $('#outDepth').textContent = fmt(info.depth);
+        $('#outSize').textContent = fmt(new TextEncoder().encode(JSON.stringify(parsed)).length);
+        $('#status').textContent = 'valid JSON';
+        return parsed;
+      } catch (error) {
+        parsed = null;
+        const match = /position (\d+)/.exec(error.message);
+        let where = '';
+        if (match) {
+          const pos = Number(match[1]);
+          const before = text.slice(0, pos).split('\n');
+          where = ` (line ${before.length}, column ${before[before.length - 1].length + 1})`;
+        }
+        setError(`${error.message}${where}`);
+        $('#status').textContent = 'invalid';
+        $('#outTag').textContent = 'parse failed';
+        return null;
+      }
+    }
+
+    function paint(value, pretty) {
+      if (!value) return;
+      const text = pretty ? JSON.stringify(value, null, 2) : JSON.stringify(value);
+      $('#output').textContent = text;
+      $('#outTag').textContent = pretty ? 'formatted' : 'minified';
+      if (!pretty) $('#output').textContent = text;
+      return text;
+    }
+
+    on(input, 'input', () => { if (parseNow()) paint(parsed, true); });
+    on($('#prettyBtn'), 'click', () => { if (parseNow()) { paint(parsed, true); toast('Formatted'); } });
+    on($('#minBtn'), 'click', () => { if (parseNow()) { paint(parsed, false); toast('Minified'); } });
+    on($('#saveBtn'), 'click', () => {
+      if (!parseNow()) { toast('Fix the JSON first'); return; }
+      downloadText(JSON.stringify(parsed, null, 2), 'data.json', 'application/json');
+    });
+    on($('#file'), 'change', async (event) => {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file) return;
+      input.value = await file.text();
+      if (parseNow()) paint(parsed, true);
+    });
+
+    window.jsonStudio = { shape };
+    if (parseNow()) paint(parsed, true);
+  </script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

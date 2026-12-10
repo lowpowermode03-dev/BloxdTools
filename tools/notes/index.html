@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Note Reference · BloxdTools</title>
+  <meta name="description" content="Note names, frequencies and playback rates for every note in the two octaves the Music Studio writes — with a scale builder you can hear.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span><span class="crumb">/ Note Reference</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../music/">Music Studio</a>
+      <a href="../ticks/">Tick Clock</a>
+      <a href="../snippets/">Snippet Vault</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#music"/></svg><span>INSPECT / NOTES</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Note Reference</h1>
+        <p class="lab-lede">A tune is a list of notes and rates. This is the table behind the piano roll: every note in C3–C7 with its frequency and the rate that plays it, plus a scale builder you can hear.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn" id="playScale" type="button">Play scale</button>
+      </div>
+    </div>
+
+    <div class="cols side">
+      <section class="panel">
+        <div class="panel-head"><h2>Scale</h2></div>
+        <div class="panel-body">
+          <div class="field">
+            <span class="lbl">Root</span>
+            <select id="root"></select>
+          </div>
+          <div class="field" style="margin-top:12px">
+            <span class="lbl">Mode</span>
+            <select id="mode">
+              <option value="major">Major</option>
+              <option value="minor">Natural minor</option>
+              <option value="dorian">Dorian</option>
+              <option value="pentatonic">Major pentatonic</option>
+              <option value="blues">Blues</option>
+              <option value="chromatic">Chromatic</option>
+            </select>
+          </div>
+          <div class="field" style="margin-top:12px">
+            <span class="lbl">Octave</span>
+            <select id="octave"><option>3</option><option selected>4</option><option>5</option><option>6</option></select>
+          </div>
+          <div class="chips" id="scaleChips" style="margin-top:12px"></div>
+          <p class="note" style="margin-top:14px">Rates are relative to the base sample: rate 2 is one octave up, 0.5 one octave down.</p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Notes</h2><span class="spacer"></span><span class="tag" id="countTag">—</span></div>
+        <div class="panel-body tight">
+          <div class="table-scroll" style="max-height:560px">
+            <table>
+              <thead><tr><th>Note</th><th class="num">MIDI</th><th class="num">Hz</th><th class="num">Rate</th><th></th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module">
+    import { $, on, copy, toast } from '../../assets/lab.js';
+
+    const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const MODES = {
+      major: [0, 2, 4, 5, 7, 9, 11, 12],
+      minor: [0, 2, 3, 5, 7, 8, 10, 12],
+      dorian: [0, 2, 3, 5, 7, 9, 10, 12],
+      pentatonic: [0, 2, 4, 7, 9, 12],
+      blues: [0, 3, 5, 6, 7, 10, 12],
+      chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    };
+
+    /** Name, frequency and playback rate for a MIDI note. */
+    export function noteInfo(midi, tuning = 440) {
+      const octave = Math.floor(midi / 12) - 1;
+      const hz = tuning * 2 ** ((midi - 69) / 12);
+      return {
+        midi,
+        name: `${NAMES[((midi % 12) + 12) % 12]}${octave}`,
+        hz,
+        rate: 2 ** ((midi - 60) / 12),
+      };
+    }
+
+    let audio = null;
+    function beep(frequency, when = 0, duration = 0.22) {
+      if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.0001, audio.currentTime + when);
+      gain.gain.exponentialRampToValueAtTime(0.18, audio.currentTime + when + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + when + duration);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(audio.currentTime + when);
+      osc.stop(audio.currentTime + when + duration + 0.02);
+    }
+
+    const rootEl = $('#root');
+    rootEl.innerHTML = NAMES.map((name, i) => `<option value="${i}"${i === 0 ? ' selected' : ''}>${name}</option>`).join('');
+
+    function render() {
+      const mode = $('#mode').value;
+      const octave = Number($('#octave').value);
+      const root = Number(rootEl.value);
+      const base = (octave + 1) * 12 + root;
+      const scale = MODES[mode].map((step) => base + step);
+
+      $('#scaleChips').innerHTML = scale.map((midi) => {
+        const info = noteInfo(midi);
+        return `<button class="chip" type="button" data-midi="${midi}" style="cursor:pointer">${info.name}</button>`;
+      }).join('');
+
+      const low = 48;
+      const high = 96;
+      $('#rows').innerHTML = Array.from({ length: high - low + 1 }, (_, i) => low + i).map((midi) => {
+        const info = noteInfo(midi);
+        const inScale = scale.includes(midi);
+        return `<tr style="${inScale ? 'background:#16211f' : ''}">
+          <td><b style="color:${inScale ? '#8be8da' : '#c6d6e6'}">${info.name}</b></td>
+          <td class="num">${midi}</td>
+          <td class="num">${info.hz.toFixed(1)}</td>
+          <td class="num">${info.rate.toFixed(3)}</td>
+          <td class="num"><button class="btn icon quiet" type="button" data-play="${midi}" aria-label="Play ${info.name}">▶</button></td>
+        </tr>`;
+      }).join('');
+      $('#countTag').textContent = `${scale.length} notes in ${NAMES[root]} ${mode}`;
+    }
+
+    on($('#mode'), 'change', render);
+    on($('#octave'), 'change', render);
+    on(rootEl, 'change', render);
+
+    on($('#rows'), 'click', (event) => {
+      const btn = event.target.closest('[data-play]');
+      if (!btn) return;
+      beep(noteInfo(Number(btn.dataset.play)).hz);
+    });
+
+    on($('#scaleChips'), 'click', (event) => {
+      const chip = event.target.closest('[data-midi]');
+      if (!chip) return;
+      if (event.shiftKey) { copy(noteInfo(Number(chip.dataset.midi)).rate.toFixed(3), 'Rate copied'); return; }
+      beep(noteInfo(Number(chip.dataset.midi)).hz);
+    });
+
+    on($('#playScale'), 'click', () => {
+      const chips = [...document.querySelectorAll('#scaleChips [data-midi]')];
+      if (!chips.length) return;
+      chips.forEach((chip, i) => beep(noteInfo(Number(chip.dataset.midi)).hz, i * 0.24));
+      toast('Playing the scale');
+    });
+
+    window.noteReference = { noteInfo, MODES };
+    render();
+  </script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

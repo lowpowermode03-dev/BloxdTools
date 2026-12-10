@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {createRequire} from 'node:module';
 import {readFile} from 'node:fs/promises';
+import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {parseBloxdschem} from '../tools/m2b/js/bloxd.js';
 const deps=process.env.BROWSER_TOOLS_PATH;
 const resolve=createRequire(deps?`${deps}/package.json`:import.meta.url);
@@ -45,14 +47,15 @@ try{
  ok('image export preserves dimensions',JSON.stringify(parsed.size)==='[128,1,64]');
  ok('image preview matches exported size',await page.locator('#result').evaluate(c=>Number(c.dataset.blockWidth)===128&&Number(c.dataset.blockHeight)===64));
  ok('image export contains painted blocks',parsed.chunks.some(c=>c.blocks.some(b=>b!==0)));
- for(const tool of ['','tools/coords/','tools/stack/','tools/painter/','tools/blocks/','tools/voxel/','tools/m2b/','tools/replay/','tools/shaders/','tools/mesh/','tools/animation/','tools/particles/','tools/music/','tools/monitor/']){
+ for(const tool of ['','tools/coords/','tools/stack/','tools/painter/','tools/blocks/','tools/voxel/','tools/m2b/','tools/replay/','tools/shaders/','tools/mesh/','tools/animation/','tools/particles/','tools/music/','tools/monitor/','tools/volume/','tools/shapes/','tools/roofs/','tools/ticks/','tools/waypoints/','tools/plan/','tools/heights/','tools/scheminfo/','tools/slices/','tools/textures/','tools/lint/','tools/json/','tools/palette/','tools/notes/','tools/banner/','tools/pixelart/','tools/patterns/','tools/gradient/','tools/roulette/','tools/snippets/']){
   await page.goto(root+'/'+tool);await page.waitForTimeout(200);
   ok('desktop fits '+(tool||'home'),await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
-  ok('logos load '+(tool||'home'),await page.locator('img').evaluateAll(imgs=>imgs.every(i=>i.complete&&i.naturalWidth>0)));
+  ok('logos load '+(tool||'home'),await page.locator('.brand img, footer img').evaluateAll(imgs=>imgs.length>0&&imgs.every(i=>i.complete&&i.naturalWidth>0)));
   await page.setViewportSize({width:390,height:844});await page.waitForTimeout(100);
   ok('mobile fits '+(tool||'home'),await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   await page.setViewportSize({width:1280,height:900});
  }
+ await page.goto(root+'/tools/monitor/');
  await page.locator('#code-status').filter({hasText:'files'}).waitFor();
  const file=page.locator('#file + .select-trigger');
  await file.click();ok('file list uses site-styled listbox',await page.locator('.select-menu:not([hidden])').isVisible());
@@ -67,9 +70,9 @@ try{
  // Homepage category filters and search are real, not decorative controls.
  await page.goto(root+'/');
  await page.locator('[data-filter="plan"]').click();
- ok('homepage category filter',await page.locator('.tool-card:visible').count()===2);
+ ok('homepage category filter',await page.evaluate(()=>{const cards=[...document.querySelectorAll('.tool-card')].filter(c=>!c.hidden);return cards.length>=9&&cards.every(c=>c.dataset.category==='plan');}));
  await page.locator('[data-filter="all"]').click();await page.locator('#tool-search').fill('replay');
- ok('homepage tool search',await page.locator('.tool-card:visible').count()===1);
+ ok('homepage tool search',await page.evaluate(()=>{const cards=[...document.querySelectorAll('.tool-card')].filter(c=>!c.hidden);return cards.length>=1&&cards.every(c=>c.textContent.toLowerCase().includes('replay'));}));
  await page.locator('#tool-search').fill('no-matching-fixture');
  ok('homepage empty search state',await page.locator('#no-tools').isVisible());
  // Stub only the decoder boundary; exercise the real replay UI, reconstruction and exporters.
@@ -199,6 +202,159 @@ try{
  await page.locator('#addPerson').click();
  ok('adding a person makes a Person part',await page.evaluate(()=>window.meshStudio.scene.nodes.some(n=>n.type==='Person'&&n.pose)));
  ok('the inspector opens on the new part',await page.locator('.inspector-tabs [data-tab="keys"]').count()===1);
+
+ // ---- the small lab tools: every one has to do its job, not just render ----
+ await page.goto(root+'/tools/volume/');
+ ok('volume recalculates on input', await page.evaluate(async()=>{
+   const w=document.querySelector('#w'); w.value='10'; w.dispatchEvent(new Event('input'));
+   await new Promise(r=>setTimeout(r,80));
+   return document.querySelector('#outBlocks').textContent==='1,280';
+ }));
+
+ await page.goto(root+'/tools/shapes/');
+ ok('shape lab counts a disc', await page.evaluate(()=>{
+   const n=Number(document.querySelector('#outBlocks').textContent.replace(/,/g,''));
+   return n>150 && n<300;
+ }));
+ ok('shape lab writes layer maps', (await page.locator('#maps canvas').count())===1);
+ ok('shape lab draws a square disc', await page.evaluate(()=>{const c=document.querySelector('#maps canvas');return c.width/c.height>0.9&&c.width/c.height<1.1;}));
+
+ await page.goto(root+'/tools/roofs/');
+ ok('roof planner rows add up to the total', await page.evaluate(()=>{
+   const rows=[...document.querySelectorAll('#rows tr')];
+   const sum=rows.reduce((n,tr)=>n+Number(tr.children[4].textContent.replace(/,/g,'')),0);
+   const total=Number(document.querySelector('#outBlocks').textContent.replace(/,/g,''));
+   return rows.length>4 && sum===total;
+ }));
+
+ await page.goto(root+'/tools/ticks/');
+ ok('tick clock converts seconds to milliseconds', await page.evaluate(async()=>{
+   const s=document.querySelector('#seconds'); s.value='2'; s.dispatchEvent(new Event('input'));
+   await new Promise(r=>setTimeout(r,60));
+   return document.querySelector('#outMs').textContent==='2,000 ms';
+ }));
+
+ await page.goto(root+'/tools/waypoints/');
+ await page.fill('#name','Spawn');
+ await page.click('#addBtn');
+ ok('waypoints add a row', (await page.locator('#list tr').count())===1);
+ await page.evaluate(()=>localStorage.removeItem('bloxdtools.waypoints.v1'));
+
+ await page.goto(root+'/tools/plan/');
+ await page.evaluate(()=>localStorage.removeItem('bloxdtools.footprint.v1'));
+ await page.reload();
+ {
+   const box=await page.locator('#board').boundingBox();
+   await page.mouse.move(box.x+40,box.y+40);
+   await page.mouse.down();
+   await page.mouse.move(box.x+140,box.y+140,{steps:6});
+   await page.mouse.up();
+   await page.waitForTimeout(200);
+ }
+ ok('footprint planner measures a drag', Number((await page.textContent('#outArea')).replace(/,/g,''))>0);
+
+ await page.goto(root+'/tools/heights/');
+ {
+   const box=await page.locator('#board').boundingBox();
+   await page.mouse.move(box.x+40,box.y+40);
+   await page.mouse.down();
+   await page.mouse.move(box.x+120,box.y+120,{steps:5});
+   await page.mouse.up();
+   await page.waitForTimeout(200);
+ }
+ ok('heightmap paints and counts', Number((await page.textContent('#outBlocks')).replace(/,/g,''))>0);
+
+ await page.goto(root+'/tools/textures/');
+ ok('texture browser lists every block', (await page.locator('.tex-card').count())===158);
+ await page.fill('#q','wool');
+ ok('texture search narrows the list', (await page.locator('.tex-card').count())<158 && (await page.locator('.tex-card').count())>0);
+
+ await page.goto(root+'/tools/scheminfo/');
+ {
+   const buf=Buffer.from(await readFile(join(dirname(fileURLToPath(import.meta.url)),'fixtures','s1.bloxdschem')));
+   await page.setInputFiles('#file',{name:'s1.bloxdschem',mimeType:'application/octet-stream',buffer:buf});
+   await page.waitForTimeout(500);
+ }
+ ok('schematic inspector lists the palette', (await page.locator('#palRows tr').count())>3);
+ ok('schematic inspector reports the size', /30/.test(await page.textContent('#outSize')));
+
+ await page.goto(root+'/tools/slices/');
+ {
+   const buf=Buffer.from(await readFile(join(dirname(fileURLToPath(import.meta.url)),'fixtures','s1.bloxdschem')));
+   await page.setInputFiles('#file',{name:'s1.bloxdschem',mimeType:'application/octet-stream',buffer:buf});
+   await page.waitForTimeout(600);
+ }
+ ok('layer slicer opens on the first filled layer', /y \d+ of \d+/.test(await page.textContent('#layerTag')) && Number((await page.textContent('#outBlocks')).replace(/,/g,''))>0);
+
+ await page.goto(root+'/tools/lint/');
+ ok('code lint flags a nested loop', await page.evaluate(async()=>{
+   const area=document.querySelector('#code');
+   area.value=['function a(){','  for(let i=0;i<3;i++){','    for(let j=0;j<3;j++){}','  }','}'].join(String.fromCharCode(10));
+   area.dispatchEvent(new Event('input'));
+   await new Promise(r=>setTimeout(r,80));
+   return /found/.test(document.querySelector('#warnTag').textContent);
+ }));
+ ok('code lint strips comments', await page.evaluate(()=>{
+   const nl=String.fromCharCode(10);
+   const out=window.codeLint.stripComments('// note'+nl+'let a = 1; // trailing'+nl);
+   return out==='let a = 1;';
+ }));
+
+ await page.goto(root+'/tools/json/');
+ ok('json studio formats the sample', (await page.textContent('#output')).includes('"name": "Spinning sword"'));
+ ok('json studio rejects broken input', await page.evaluate(async()=>{
+   const area=document.querySelector('#input');
+   area.value='{oops';
+   area.dispatchEvent(new Event('input'));
+   await new Promise(r=>setTimeout(r,80));
+   return !document.querySelector('#error').hidden;
+ }));
+
+ await page.goto(root+'/tools/palette/');
+ ok('palette reader splits two colours', await page.evaluate(()=>{
+   const out=window.paletteReader.medianCut([[255,0,0],[250,0,0],[0,0,255],[0,0,250]],2);
+   return out.length===2 && out.every(entry=>entry.count===2);
+ }));
+
+ await page.goto(root+'/tools/notes/');
+ ok('note reference lists two octaves', (await page.locator('#rows tr').count())===49);
+ ok('note reference gets A4 right', await page.evaluate(()=>Math.abs(window.noteReference.noteInfo(69).hz-440)<0.01));
+
+ await page.goto(root+'/tools/banner/');
+ ok('banner maker builds the word', await page.evaluate(()=>{
+   const art=window.bannerMaker.renderBanner('A',{scale:1,gap:1,margin:0,inkId:66,backId:0,outline:false});
+   return art.w===5 && art.h===7 && art.ink>8 && art.ink<35;
+ }));
+ ok('banner maker previews a default word', (await page.textContent('#outInk'))!=='0');
+
+ await page.goto(root+'/tools/pixelart/');
+ await page.evaluate(()=>localStorage.removeItem('bloxdtools.pixelart.v1'));
+ await page.reload();
+ await page.locator('#board').click({position:{x:30,y:30}});
+ await page.waitForTimeout(150);
+ ok('pixel canvas paints a block', /\d/.test(await page.textContent('#usedTag')) && (await page.textContent('#usedTag'))!=='0 blocks');
+
+ await page.goto(root+'/tools/patterns/');
+ ok('pattern lab fills the grid', Number((await page.textContent('#outTotal')).replace(/,/g,''))===1024);
+
+ await page.goto(root+'/tools/gradient/');
+ ok('gradient lab builds a ramp', (await page.locator('#rows tr').count())===12);
+
+ await page.goto(root+'/tools/roulette/');
+ ok('roulette is deterministic per seed', await page.evaluate(()=>{
+   const a=window.buildRoulette.roll('bloxd','medium');
+   const b=window.buildRoulette.roll('bloxd','medium');
+   const c=window.buildRoulette.roll('other','medium');
+   return a.theme===b.theme && a.theme!==c.theme;
+ }));
+
+ await page.goto(root+'/tools/snippets/');
+ ok('snippet vault lists its snippets', (await page.locator('.panel').count())>=8);
+ ok('snippet vault copies real api calls', (await page.textContent('#list')).includes('api.playSound'));
+ await page.goto(root+'/tools/mesh/');
+ await page.waitForFunction(()=>!!window.meshStudio);
+ await page.evaluate(()=>{const m=window.meshStudio;m.select(m.scene.nodes.find(n=>n.kind==='part').id);});
+ await page.waitForTimeout(200);
  ok('the 3D view offers three handles',await page.evaluate(()=>window.meshStudio.view.handles().length===3));
  // Drag the X arrow and check the part really moved.
  const meshBox=await page.locator('#view').boundingBox();

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Heightmap Planner · BloxdTools</title>
+  <meta name="description" content="Paint column heights on a grid and see the ground you will need — dirt and grass counts, a height histogram and an image to keep.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span>
+      <span class="crumb">/ Heightmap Planner</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../plan/">Footprint Planner</a>
+      <a href="../shapes/">Shape Lab</a>
+      <a href="../painter/">Map Painter</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#contour"/></svg><span>PLAN / HEIGHTMAP</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Heightmap Planner</h1>
+        <p class="lab-lede">Paint how tall each column of ground should be. The tally of dirt and grass updates as you drag, so a hill costs what it costs before you place a single block.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn" id="pngBtn" type="button">Download PNG</button>
+        <button class="btn" id="jsonBtn" type="button">Export JSON</button>
+      </div>
+    </div>
+
+    <div class="cols side">
+      <section class="panel">
+        <div class="panel-head"><h2>Brush</h2></div>
+        <div class="panel-body">
+          <label class="field"><span class="lbl">Height <b id="brushLabel" class="mono">1</b></span>
+            <input id="brush" type="range" min="0" max="16" step="1" value="3">
+          </label>
+          <div class="row" style="margin-top:12px">
+            <button class="btn" data-quick="0" type="button">Flatten</button>
+            <button class="btn" data-quick="1" type="button">Fill 1</button>
+            <button class="btn" data-quick="4" type="button">Fill 4</button>
+          </div>
+          <div class="field" style="margin-top:14px">
+            <span class="lbl">Grid</span>
+            <select id="size">
+              <option value="16">16 × 16</option>
+              <option value="32" selected>32 × 32</option>
+              <option value="48">48 × 48</option>
+            </select>
+          </div>
+          <p class="note" style="margin-top:14px">Drag to paint. Right-drag (or hold Shift) erases back to zero.</p>
+          <div class="lab-legend" style="margin-top:14px">
+            <span><i style="background:#12324a"></i>0</span>
+            <span><i style="background:#1f6b6a"></i>4</span>
+            <span><i style="background:#8be8da"></i>8</span>
+            <span><i style="background:#f0c481"></i>12</span>
+            <span><i style="background:#f7d9c4"></i>16</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-head"><h2>Ground</h2><span class="spacer"></span><span class="tag" id="gridTag">32 × 32</span></div>
+          <div class="panel-body">
+            <div class="board" id="boardWrap">
+              <canvas id="board" class="pointer" width="512" height="512" aria-label="Heightmap grid"></canvas>
+              <span class="board-hint">Drag to paint · Shift-drag to erase</span>
+            </div>
+          </div>
+        </section>
+
+        <div class="cols">
+          <section class="panel">
+            <div class="panel-head"><h2>Materials</h2></div>
+            <div class="panel-body">
+              <div class="stats">
+                <div class="stat is-brand"><b id="outBlocks">0</b><span>blocks total</span></div>
+                <div class="stat"><b id="outGrass">0</b><span>grass tops</span></div>
+                <div class="stat"><b id="outDirt">0</b><span>dirt below</span></div>
+              </div>
+              <p class="note" style="margin-top:12px" id="heightNote">Every column at least one high gets a grass block on top; everything under it is dirt.</p>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head"><h2>Height histogram</h2></div>
+            <div class="panel-body tight">
+              <div class="table-scroll" style="max-height:210px">
+                <table>
+                  <thead><tr><th>Y</th><th class="num">Columns</th><th>Share</th></tr></thead>
+                  <tbody id="hist"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module" src="app.js"></script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pattern Lab · BloxdTools</title>
+  <meta name="description" content="Generate checker, stripe, border, ring, weave and noise patterns from two blocks — preview them and export a .bloxdschem floor.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span><span class="crumb">/ Pattern Lab</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../pixelart/">Pixel Canvas</a>
+      <a href="../shapes/">Shape Lab</a>
+      <a href="../gradient/">Gradient Lab</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#pattern"/></svg><span>CREATE / PATTERNS</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Pattern Lab</h1>
+        <p class="lab-lede">Floors and walls read better with a pattern, and a pattern is two blocks and a rule. Pick a rule, size it, and export the floor as a schematic.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn" id="saveBtn" type="button">Download .bloxdschem</button>
+      </div>
+    </div>
+
+    <div class="cols side">
+      <section class="panel">
+        <div class="panel-head"><h2>Rule</h2></div>
+        <div class="panel-body">
+          <div class="field">
+            <span class="lbl">Pattern</span>
+            <select id="kind">
+              <option value="checker">Checkerboard</option>
+              <option value="stripes">Stripes</option>
+              <option value="border">Border frame</option>
+              <option value="rings">Rings</option>
+              <option value="weave">Weave</option>
+              <option value="diagonal">Diagonal</option>
+              <option value="noise">Seeded noise</option>
+            </select>
+          </div>
+          <div class="fields" style="margin-top:12px">
+            <label class="field"><span class="lbl">Width</span><input id="w" type="number" min="4" max="64" value="32"></label>
+            <label class="field"><span class="lbl">Depth</span><input id="h" type="number" min="4" max="64" value="32"></label>
+            <label class="field"><span class="lbl">Scale</span><input id="scale" type="number" min="1" max="8" value="2"></label>
+            <label class="field"><span class="lbl">Seed</span><input id="seed" type="text" value="bloxd"></label>
+          </div>
+          <div class="field" style="margin-top:12px">
+            <span class="lbl">Blocks</span>
+            <div class="row">
+              <div id="pickA" class="chip" style="cursor:pointer"></div>
+              <div id="pickB" class="chip" style="cursor:pointer"></div>
+            </div>
+          </div>
+          <div class="field" style="margin-top:12px">
+            <span class="lbl">Change a block</span>
+            <select id="picker"></select>
+          </div>
+        </div>
+      </section>
+
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-head"><h2>Preview</h2><span class="spacer"></span><span class="tag" id="sizeTag">32 × 32</span></div>
+          <div class="panel-body">
+            <div class="board"><canvas id="board" width="512" height="512"></canvas></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Material</h2><span class="spacer"></span><span class="tag" id="mixTag">—</span></div>
+          <div class="panel-body">
+            <div class="stats">
+              <div class="stat is-brand"><b id="outA">0</b><span id="nameA">block A</span></div>
+              <div class="stat"><b id="outB">0</b><span id="nameB">block B</span></div>
+              <div class="stat"><b id="outTotal">0</b><span>blocks total</span></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module">
+    import {
+      $, on, int, clamp, fmt, paintGrid, countGrid, schematicFromGrid, download, toast,
+      PALETTE, blockName, swatchHtml, rng, slug,
+    } from '../../assets/lab.js';
+
+    /** Pure pattern builder: returns a Uint16Array of block ids. */
+    export function buildPattern(kind, w, h, scale, aId, bId, seed = 'bloxd') {
+      const ids = new Uint16Array(w * h);
+      const random = rng(seed);
+      const noise = new Float32Array(w * h);
+      for (let i = 0; i < noise.length; i++) noise[i] = random();
+      const S = Math.max(1, scale);
+
+      for (let z = 0; z < h; z++) {
+        for (let x = 0; x < w; x++) {
+          const cx = Math.floor(x / S);
+          const cz = Math.floor(z / S);
+          let useA = true;
+          if (kind === 'checker') useA = (cx + cz) % 2 === 0;
+          else if (kind === 'stripes') useA = cx % 2 === 0;
+          else if (kind === 'border') {
+            const edge = x < S || z < S || x >= w - S || z >= h - S;
+            const inner = x < S * 2 || z < S * 2 || x >= w - S * 2 || z >= h - S * 2;
+            useA = edge || (!inner);
+          } else if (kind === 'rings') {
+            const d = Math.min(x, z, w - 1 - x, h - 1 - z);
+            useA = Math.floor(d / S) % 2 === 0;
+          } else if (kind === 'weave') {
+            useA = (cx % 4 < 2) === (cz % 4 < 2);
+          } else if (kind === 'diagonal') {
+            useA = ((cx + cz) % (S + 1)) === 0;
+          } else if (kind === 'noise') {
+            useA = noise[z * w + x] > 0.5;
+          }
+          ids[z * w + x] = useA ? aId : bId;
+        }
+      }
+      return ids;
+    }
+
+    const WOOLS = PALETTE.filter((entry) => /Wool|Concrete/.test(entry.name));
+
+    let aId = 2;    // Dirt
+    let bId = 6;    // Clay
+
+    const idsOf = (list) => list;
+
+    function init() {
+      const picker = $('#picker');
+      picker.innerHTML = WOOLS.map((entry) => `<option value="${entry.id}">${entry.name}</option>`).join('');
+
+      const state = () => ({
+        kind: $('#kind').value,
+        w: clamp(int($('#w').value, 32), 4, 64),
+        h: clamp(int($('#h').value, 32), 4, 64),
+        scale: clamp(int($('#scale').value, 2), 1, 8),
+        seed: $('#seed').value || 'bloxd',
+      });
+
+      function paintChips() {
+        $('#pickA').innerHTML = `${swatchHtml(aId)} ${blockName(aId)} <span class="dim">A</span>`;
+        $('#pickB').innerHTML = `${swatchHtml(bId)} ${blockName(bId)} <span class="dim">B</span>`;
+      }
+
+      function render() {
+        const s = state();
+        const ids = buildPattern(s.kind, s.w, s.h, s.scale, aId, bId, s.seed);
+        const cell = clamp(Math.floor(512 / Math.max(s.w, s.h)), 3, 24);
+        paintGrid($('#board'), ids, s.w, s.h, { cell, grid: cell >= 10 });
+
+        const counts = countGrid(ids);
+        const total = s.w * s.h;
+        const a = counts.find((c) => c.id === aId)?.count || 0;
+        const b = counts.find((c) => c.id === bId)?.count || 0;
+        $('#outA').textContent = fmt(a);
+        $('#outB').textContent = fmt(b);
+        $('#outTotal').textContent = fmt(total);
+        $('#nameA').textContent = blockName(aId);
+        $('#nameB').textContent = blockName(bId);
+        $('#sizeTag').textContent = `${s.w} × ${s.h}`;
+        $('#mixTag').textContent = `${Math.round((a / total) * 100)} / ${Math.round((b / total) * 100)}`;
+        paintChips();
+        return { s, ids };
+      }
+
+      for (const el of [$('#kind'), $('#w'), $('#h'), $('#scale'), $('#seed'), picker]) {
+        on(el, el.tagName === 'SELECT' ? 'change' : 'input', () => {
+          if (el === picker) {
+            // The picker sets whichever block was clicked last.
+            if (window.__pickSlot === 'b') bId = Number(picker.value); else aId = Number(picker.value);
+          }
+          render();
+        });
+      }
+
+      on($('#pickA'), 'click', () => { window.__pickSlot = 'a'; picker.value = String(aId); $('#pickA').classList.add('on'); $('#pickB').classList.remove('on'); });
+      on($('#pickB'), 'click', () => { window.__pickSlot = 'b'; picker.value = String(bId); $('#pickB').classList.add('on'); $('#pickA').classList.remove('on'); });
+
+      on($('#saveBtn'), 'click', () => {
+        const { s, ids } = render();
+        const bytes = schematicFromGrid(ids, s.w, s.h, `${s.kind}-${s.w}x${s.h}`);
+        download(bytes, `${slug(s.kind)}-${s.w}x${s.h}.bloxdschem`);
+        toast('Schematic saved');
+      });
+
+      window.__pickSlot = 'a';
+      picker.value = String(aId);
+      render();
+    }
+
+    window.patternLab = { buildPattern };
+    if (document.readyState !== 'loading') init(); else document.addEventListener('DOMContentLoaded', init);
+  </script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

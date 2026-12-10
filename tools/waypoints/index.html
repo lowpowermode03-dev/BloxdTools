@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Waypoints · BloxdTools</title>
+  <meta name="description" content="Keep a list of the places that matter in your world — labelled coordinates, distances between them and a walk that survives a browser restart.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span>
+      <span class="crumb">/ Waypoints</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../coords/">Coordinate Calculator</a>
+      <a href="../plan/">Footprint Planner</a>
+      <a href="../volume/">Build Volume</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#pin"/></svg><span>PLAN / WAYPOINTS</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Waypoints</h1>
+        <p class="lab-lede">Name the coordinates you keep forgetting. The list saves in this browser, adds up the walk between stops and exports as JSON when you want it somewhere else.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn" id="copyBtn" type="button">Copy list</button>
+        <button class="btn" id="exportBtn" type="button">Export JSON</button>
+      </div>
+    </div>
+
+    <div class="cols wide-right">
+      <section class="panel">
+        <div class="panel-head"><h2>Add a point</h2></div>
+        <div class="panel-body">
+          <label class="field"><span class="lbl">Name</span><input id="name" type="text" placeholder="Spawn, base, portal…" maxlength="40" autocomplete="off"></label>
+          <div class="fields" style="margin-top:12px">
+            <label class="field"><span class="lbl">X</span><input id="x" type="number" step="1" value="0"></label>
+            <label class="field"><span class="lbl">Y</span><input id="y" type="number" step="1" value="0"></label>
+            <label class="field"><span class="lbl">Z</span><input id="z" type="number" step="1" value="0"></label>
+          </div>
+          <div class="row" style="margin-top:14px">
+            <button class="btn primary" id="addBtn" type="button">Add waypoint</button>
+            <button class="btn quiet" id="clearBtn" type="button">Clear all</button>
+          </div>
+          <p class="note" style="margin-top:14px">Distances are straight lines in blocks. Rows sort by the order you add them — that order is the walk.</p>
+        </div>
+      </section>
+
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-head"><h2>Walk</h2><span class="spacer"></span><span class="tag" id="walkTag">0 stops</span></div>
+          <div class="panel-body tight">
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>#</th><th>Name</th><th class="num">X</th><th class="num">Y</th><th class="num">Z</th><th class="num">Leg</th><th class="num">Total</th><th></th></tr></thead>
+                <tbody id="list"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Summary</h2></div>
+          <div class="panel-body">
+            <div class="stats">
+              <div class="stat is-brand"><b id="outLength">0</b><span>blocks walked</span></div>
+              <div class="stat"><b id="outLong">—</b><span>longest leg</span></div>
+              <div class="stat"><b id="outSpread">—</b><span>bounding box</span></div>
+              <div class="stat"><b id="outMinutes">—</b><span>at 4.3 b/s</span></div>
+            </div>
+            <p class="note" style="margin-top:12px">4.3 blocks per second is the game's walking pace on flat ground — sprinting is quicker, so treat the time as an upper bound.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Import</h2><span class="spacer"></span><span class="tag">JSON</span></div>
+      <div class="panel-body">
+        <div class="row">
+          <input id="file" type="file" accept=".json,application/json">
+          <span class="status-line" id="status"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module" src="app.js"></script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

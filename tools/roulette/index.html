@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Build Roulette · BloxdTools</title>
+  <meta name="description" content="Roll a seeded build challenge — a brief, a size, four blocks and a twist — so the next build starts before you have time to overthink it.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span><span class="crumb">/ Build Roulette</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../plan/">Footprint Planner</a>
+      <a href="../volume/">Build Volume</a>
+      <a href="../palette/">Palette Reader</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#dice"/></svg><span>CREATE / ROULETTE</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Build Roulette</h1>
+        <p class="lab-lede">A brief you did not choose, from a seed you did. Roll one when the empty plot is winning — every roll is repeatable, so a friend with the same seed gets the same challenge.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn primary" id="rollBtn" type="button">Roll a challenge</button>
+      </div>
+    </div>
+
+    <div class="cols wide-right">
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-head"><h2>Seed</h2></div>
+          <div class="panel-body">
+            <label class="field"><span class="lbl">Any words</span>
+              <input id="seed" type="text" value="bloxd" maxlength="32" autocomplete="off">
+            </label>
+            <div class="row" style="margin-top:12px">
+              <button class="btn" id="randomSeed" type="button">Random seed</button>
+              <button class="btn quiet" id="copyBtn" type="button">Copy challenge</button>
+            </div>
+            <label class="field" style="margin-top:12px">
+              <span class="lbl">Difficulty</span>
+              <select id="level">
+                <option value="small">Small — an hour or two</option>
+                <option value="medium" selected>Medium — an evening</option>
+                <option value="large">Large — a weekend</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Recent rolls</h2><span class="spacer"></span><span class="tag" id="histTag">—</span></div>
+          <div class="panel-body tight">
+            <div id="history" class="stack" style="gap:6px"></div>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel">
+        <div class="panel-head"><h2>The brief</h2><span class="spacer"></span><span class="tag" id="seedTag">—</span></div>
+        <div class="panel-body">
+          <h2 id="theme" style="margin:0 0 6px;font:600 24px/1.2 var(--sans);letter-spacing:-.03em">—</h2>
+          <p class="note" id="brief" style="margin:0 0 16px">Roll to get a brief.</p>
+
+          <div class="stats">
+            <div class="stat is-brand"><b id="outSize">—</b><span>footprint</span></div>
+            <div class="stat"><b id="outHeight">—</b><span>height limit</span></div>
+            <div class="stat"><b id="outBlocks">—</b><span>palette blocks</span></div>
+          </div>
+
+          <div class="field" style="margin-top:16px">
+            <span class="lbl">Palette</span>
+            <div class="chips" id="palette"></div>
+          </div>
+
+          <div class="field" style="margin-top:16px">
+            <span class="lbl">Twist</span>
+            <p class="note" id="twist" style="margin:4px 0 0">—</p>
+          </div>
+
+          <div class="field" style="margin-top:16px">
+            <span class="lbl">Rule of the roll</span>
+            <p class="note" id="rule" style="margin:4px 0 0">—</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module">
+    import { $, on, copy, rng, shuffle, pick, escapeHtml, swatchHtml, blockName, toast } from '../../assets/lab.js';
+    import { PALETTE } from '../../assets/palette.js';
+
+    const THEMES = [
+      ['Fishing hut', 'One room, a dock, and somewhere to sit. It has to look lived in.'],
+      ['Ruined tower', 'Half of it fell down. Show which half.'],
+      ['Sky bridge', 'A crossing between two places nobody can see.'],
+      ['Mining camp', 'Somewhere a crew eats and sleeps, not a mine.'],
+      ['Greenhouse', 'Glass, plants and too much humidity.'],
+      ['Lighthouse', 'The light has to be visible from the water.'],
+      ['Train platform', 'A bench, a sign and a delay nobody explains.'],
+      ['Desert well', 'Deep shade and one precious thing.'],
+      ['Snow shelter', 'Warm, small, and dug into a slope.'],
+      ['Market stall', 'Three things for sale and nowhere to hide.'],
+      ['Watchtower', 'Sightlines first, comfort last.'],
+      ['Floating shrine', 'Nothing holds it up, and nobody says why.'],
+      ['Barn and silo', 'Two shapes on purpose, not one big box.'],
+      ['Library reading room', 'Quiet in a way you can see from outside.'],
+      ['Bakery', 'Something smells good. Show it in blocks.'],
+      ['Docks at dawn', 'A place that looks better in one light.'],
+      ['Underground bunker', 'The door is the whole point.'],
+      ['Hilltop signal', 'One thing on top of another thing.'],
+      ['Bridge house', 'People live on the crossing.'],
+      ['Boat builder', 'A hull under construction, not finished.'],
+      ['Tea house', 'Paper walls and a lantern.'],
+      ['Quarry camp', 'The rock was there first.'],
+      ['Roof garden', 'Up high and full of green.'],
+      ['Ferry terminal', 'Queue here, wait here, read the board.'],
+    ];
+
+    const TWISTS = [
+      'One material only, no exceptions.',
+      'Every corner must be rounded off.',
+      'No doors. Find another way in.',
+      'The build has to be symmetrical from one angle and not the other.',
+      'Half of it is underground.',
+      'No right angles in the roof.',
+      'Water has to touch the build.',
+      'Every wall is two different materials.',
+      'The entrance faces away from the best view.',
+      'One piece of the build is obviously newer than the rest.',
+      'A tree grows through it.',
+      'It has to read as the same building from both sides.',
+      'All lighting comes from one side.',
+      'The floor is not flat anywhere.',
+      'Something is missing and the shape shows it.',
+      'The build is a staircase nobody uses.',
+    ];
+
+    const RULES = [
+      'Lay the footprint out with blocks first, then build up.',
+      'Build it in 20 minutes, then spend 20 more fixing it.',
+      'One colour has to be used less than the others on purpose.',
+      'Take a screenshot at every floor and keep the worst one.',
+      'No fill tools — place every block by hand.',
+      'Start from the roof down.',
+    ];
+
+    const PALETTE_SETS = [
+      ['Oak Planks', 'Cobblestone', 'Spruce Planks', 'Stone Bricks'],
+      ['Nether Bricks', 'Black Wool', 'Dark Oak Planks', 'Red Concrete'],
+      ['White Wool', 'Light Gray Concrete', 'Gray Glass', 'Quartz Block'],
+      ['Red Wool', 'Orange Wool', 'Yellow Wool', 'Brown Concrete'],
+      ['Green Wool', 'Lime Wool', 'Grass Block', 'Oak Log'],
+      ['Blue Wool', 'Light Blue Wool', 'Cyan Concrete', 'White Wool'],
+      ['Sand', 'Sandstone', 'Smooth Sandstone', 'Dead Bush'],
+      ['Snow Block', 'Ice', 'Packed Ice', 'Spruce Log'],
+      ['Purple Wool', 'Magenta Concrete', 'Black Glass', 'Amethyst Block'],
+      ['Terracotta', 'Orange Terracotta', 'Yellow Terracotta', 'Bricks'],
+    ];
+
+    const SIZES = { small: [9, 12], medium: [15, 20], large: [23, 30] };
+
+    /** Deterministic challenge from a seed and difficulty. */
+    export function roll(seed, level = 'medium') {
+      const random = rng(`${seed}|${level}`);
+      const [min, max] = SIZES[level] || SIZES.medium;
+      const width = min + Math.floor(random() * (max - min + 1));
+      const depth = min + Math.floor(random() * (max - min + 1));
+      const theme = pick(THEMES, random);
+      const set = pick(PALETTE_SETS, random);
+      const blocks = shuffle(set, random).slice(0, 4);
+      return {
+        seed,
+        level,
+        theme: theme[0],
+        brief: theme[1],
+        size: [width, depth],
+        height: Math.max(6, Math.round(Math.max(width, depth) * (0.55 + random() * 0.5))),
+        blocks,
+        twist: pick(TWISTS, random),
+        rule: pick(RULES, random),
+      };
+    }
+
+    const byName = (name) => PALETTE.find((entry) => entry.name === name);
+
+    function init() {
+      let current = null;
+      const history = [];
+
+      function render() {
+        const seed = $('#seed').value.trim() || 'bloxd';
+        const level = $('#level').value;
+        current = roll(seed, level);
+
+        $('#theme').textContent = current.theme;
+        $('#brief').textContent = current.brief;
+        $('#outSize').textContent = `${current.size[0]} × ${current.size[1]}`;
+        $('#outHeight').textContent = `${current.height} y`;
+        $('#outBlocks').textContent = `${current.blocks.length}`;
+        $('#twist').textContent = current.twist;
+        $('#rule').textContent = current.rule;
+        $('#seedTag').textContent = `${seed} · ${level}`;
+        $('#palette').innerHTML = current.blocks.map((name) => {
+          const entry = byName(name);
+          return `<span class="chip">${entry ? swatchHtml(entry.id) : ''} ${escapeHtml(name)}</span>`;
+        }).join('');
+
+        history.unshift(current);
+        if (history.length > 6) history.pop();
+        $('#histTag').textContent = `${history.length} rolled`;
+        $('#history').innerHTML = history.map((entry, i) => `
+          <button class="btn quiet" type="button" data-history="${i}" style="justify-content:flex-start;text-align:left">
+            <span class="mono dim" style="min-width:26px">${entry.seed.slice(0, 6)}</span> ${escapeHtml(entry.theme)}
+          </button>`).join('');
+
+        return current;
+      }
+
+      on($('#rollBtn'), 'click', () => {
+        if ($('#seed').value.trim()) $('#seed').value = `${$('#seed').value.trim()}${Math.floor(Math.random() * 9) + 1}`;
+        else $('#seed').value = Math.random().toString(36).slice(2, 8);
+        render();
+        toast('Rolled a new brief');
+      });
+
+      on($('#randomSeed'), 'click', () => {
+        $('#seed').value = Math.random().toString(36).slice(2, 8);
+        render();
+      });
+
+      on($('#seed'), 'input', render);
+      on($('#level'), 'change', render);
+
+      on($('#history'), 'click', (event) => {
+        const btn = event.target.closest('[data-history]');
+        if (!btn) return;
+        const entry = history[Number(btn.dataset.history)];
+        if (!entry) return;
+        $('#seed').value = entry.seed;
+        render();
+      });
+
+      on($('#copyBtn'), 'click', () => {
+        if (!current) return;
+        copy([
+          `Build Roulette — ${current.theme} (seed ${current.seed}, ${current.level})`,
+          current.brief,
+          `Footprint ${current.size[0]} × ${current.size[1]}, height ${current.height}`,
+          `Palette: ${current.blocks.join(', ')}`,
+          `Twist: ${current.twist}`,
+          `Rule: ${current.rule}`,
+        ].join('\n'), 'Challenge copied');
+      });
+
+      window.buildRoulette = { roll, THEMES, TWISTS, PALETTE_SETS };
+      render();
+      history.length = 0;
+      history.unshift(current);
+      $('#histTag').textContent = '1 rolled';
+      $('#history').innerHTML = `<button class="btn quiet" type="button" data-history="0" style="justify-content:flex-start"><span class="mono dim" style="min-width:26px">${current.seed.slice(0, 6)}</span> ${escapeHtml(current.theme)}</button>`;
+    }
+
+    if (document.readyState !== 'loading') init(); else document.addEventListener('DOMContentLoaded', init);
+  </script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

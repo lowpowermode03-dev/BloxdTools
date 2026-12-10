@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Snippet Vault · BloxdTools</title>
+  <meta name="description" content="Small, working world-code snippets — join chimes, tick timers, looping ambience — with the values filled in before you copy.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span><span class="crumb">/ Snippet Vault</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../lint/">Code Lint</a>
+      <a href="../ticks/">Tick Clock</a>
+      <a href="../music/">Music Studio</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#snippet"/></svg><span>CREATE / SNIPPETS</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Snippet Vault</h1>
+        <p class="lab-lede">The bits of world code everyone rewrites. Each one is small enough to read, uses the same calls the studios emit, and fills in your values before you copy it.</p>
+      </div>
+      <div class="lab-aside">
+        <span class="chip" id="countTag">—</span>
+      </div>
+    </div>
+
+    <div class="stack" id="list" style="gap:14px"></div>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module">
+    import { $, on, copy, escapeHtml, toast } from '../../assets/lab.js';
+
+    /** Each snippet: fields drive both the copy text and the preview. */
+    export const SNIPPETS = [
+      {
+        id: 'join-chime',
+        title: 'Join chime',
+        blurb: 'Greets every player with one note when they spawn. The cheapest bit of polish a world can have.',
+        fields: [
+          { key: 'sound', label: 'Sound', value: 'harp_pling', kind: 'select', options: ['harp_pling', 'bass', 'bassattack', 'sonarBeep', 'trumpetNote1', 'snare', 'hat', 'bd'] },
+          { key: 'rate', label: 'Rate', value: '1.25' },
+          { key: 'volume', label: 'Volume', value: '0.6' },
+        ],
+        code: (v) => `onPlayerJoin((playerId) => {
+  api.playSound(playerId, "${v.sound}", ${v.volume}, ${v.rate});
+});`,
+      },
+      {
+        id: 'arpeggio',
+        title: 'Rising arpeggio',
+        blurb: 'Four notes climbing a major chord, spaced by one tick clock step instead of a timer.',
+        fields: [
+          { key: 'gap', label: 'Gap (ms)', value: '120' },
+          { key: 'sound', label: 'Sound', value: 'trumpetNote1', kind: 'select', options: ['harp_pling', 'bass', 'trumpetNote1', 'sonarBeep'] },
+        ],
+        code: (v) => `const rates = [1, 1.25, 1.5, 2];
+let step = 0;
+onPlayerJoin((playerId) => {
+  step = 0;
+  const play = () => {
+    api.playSound(playerId, "${v.sound}", 0.55, rates[step]);
+    step += 1;
+    if (step < rates.length) setTimeout(play, ${v.gap});
+  };
+  play();
+});`,
+      },
+      {
+        id: 'tick-clock',
+        title: 'Tick-safe timer',
+        blurb: 'A single accumulator driven by tick, so timing survives lag instead of drifting like stacked setTimeouts.',
+        fields: [
+          { key: 'every', label: 'Every (s)', value: '5' },
+        ],
+        code: (v) => `let last = 0;
+let clock = 0;
+tick = (ms) => {
+  const now = ms || Date.now();
+  if (!last) last = now;
+  clock += (now - last) / 1000;
+  last = now;
+  if (clock < ${v.every}) return;
+  clock = 0;
+  // do the thing that happens every ${v.every}s here
+};`,
+      },
+      {
+        id: 'countdown',
+        title: 'Countdown with a beep',
+        blurb: 'Counts down in seconds on the tick clock and plays a note on the last three.',
+        fields: [
+          { key: 'from', label: 'Start at (s)', value: '10' },
+        ],
+        code: (v) => `let left = ${v.from};
+let acc = 0;
+let last = 0;
+tick = (ms) => {
+  const now = ms || Date.now();
+  if (!last) last = now;
+  acc += (now - last) / 1000;
+  last = now;
+  if (acc < 1) return;
+  acc -= 1;
+  left -= 1;
+  if (left <= 3 && left > 0) api.playSound(myId, "sonarBeep", 0.5, 1 + left * 0.15);
+  if (left <= 0) {
+    api.playSound(myId, "bd", 0.8, 1);
+    left = ${v.from};
+  }
+};`,
+      },
+      {
+        id: 'ambience',
+        title: 'Looping ambience',
+        blurb: 'A slow two-note pad that repeats. Volume stays low so it does not fight your other sounds.',
+        fields: [
+          { key: 'period', label: 'Period (s)', value: '8' },
+        ],
+        code: (v) => `const notes = ["bass", "harp_pling"];
+let beat = 0;
+let clock = 0;
+let last = 0;
+tick = (ms) => {
+  const now = ms || Date.now();
+  if (!last) last = now;
+  clock += (now - last) / 1000;
+  last = now;
+  if (clock < ${v.period} / 2) return;
+  clock = 0;
+  api.playSound(myId, notes[beat % notes.length], 0.35, 1);
+  beat += 1;
+};`,
+      },
+      {
+        id: 'pulse',
+        title: 'Heartbeat pulse',
+        blurb: 'Kick and hat on a 120 BPM grid — the audio side of a timer, in rhythm.',
+        fields: [
+          { key: 'bpm', label: 'BPM', value: '120' },
+        ],
+        code: (v) => `const beatMs = 60000 / ${v.bpm};
+let acc = 0;
+let last = 0;
+let beat = 0;
+tick = (ms) => {
+  const now = ms || Date.now();
+  if (!last) last = now;
+  acc += now - last;
+  last = now;
+  while (acc >= beatMs) {
+    acc -= beatMs;
+    api.playSound(myId, beat % 2 ? "hat" : "bd", 0.45, 1);
+    beat += 1;
+  }
+};`,
+      },
+      {
+        id: 'particle-burst',
+        title: 'Particle burst on a timer',
+        blurb: 'One burst every few seconds at a fixed spot, using the same call the Particle Studio emits.',
+        fields: [
+          { key: 'x', label: 'X', value: '0' },
+          { key: 'y', label: 'Y', value: '1' },
+          { key: 'z', label: 'Z', value: '0' },
+          { key: 'every', label: 'Every (s)', value: '2' },
+        ],
+        code: (v) => `const at = [${v.x}, ${v.y}, ${v.z}];
+let clock = 0;
+let last = 0;
+tick = (ms) => {
+  const now = ms || Date.now();
+  if (!last) last = now;
+  clock += (now - last) / 1000;
+  last = now;
+  if (clock < ${v.every}) return;
+  clock = 0;
+  api.playParticleEffect({
+    texture: "flame",
+    pos1: [at[0] - 0.1, at[1], at[2] - 0.1],
+    pos2: [at[0] + 0.1, at[1] + 0.2, at[2] + 0.1],
+    manualEmitCount: 12,
+  });
+};`,
+      },
+      {
+        id: 'gate',
+        title: 'On/off switch value',
+        blurb: 'A single flag pattern that every other snippet can check, toggled by a sound cue.',
+        fields: [],
+        code: () => `let running = false;
+let last = 0;
+
+onPlayerJoin((playerId) => {
+  running = false;
+  api.playSound(playerId, "sonarBeep", 0.5, running ? 1.5 : 1);
+});
+
+tick = (ms) => {
+  const now = ms || Date.now();
+  if (!last) last = now;
+  const dt = (now - last) / 1000;
+  last = now;
+  if (!running) return;
+  // only the expensive work lives under this guard
+  void dt;
+};`,
+      },
+    ];
+
+    const list = $('#list');
+
+    function renderSnippet(snippet, index) {
+      const values = Object.fromEntries(snippet.fields.map((f) => [f.key, f.value]));
+      const card = document.createElement('section');
+      card.className = 'panel';
+      card.dataset.id = snippet.id;
+      card.innerHTML = `
+        <div class="panel-head">
+          <h2>${String(index + 1).padStart(2, '0')} · ${escapeHtml(snippet.title)}</h2>
+          <span class="spacer"></span>
+          <button class="btn" type="button" data-copy>Copy</button>
+        </div>
+        <div class="panel-body">
+          <p class="note" style="margin:0 0 12px">${escapeHtml(snippet.blurb)}</p>
+          ${snippet.fields.length ? `<div class="fields" style="margin-bottom:12px">${snippet.fields.map((f) => `
+            <label class="field"><span class="lbl">${escapeHtml(f.label)}</span>
+              ${f.kind === 'select'
+                ? `<select data-field="${f.key}">${f.options.map((o) => `<option${o === f.value ? ' selected' : ''}>${o}</option>`).join('')}</select>`
+                : `<input data-field="${f.key}" type="text" value="${escapeHtml(f.value)}">`}
+            </label>`).join('')}</div>` : ''}
+          <pre class="mono" data-preview style="margin:0;padding:14px;border:1px solid #24313f;border-radius:7px;background:#0b1119;font-size:11.5px;line-height:1.65;color:#c6d6e6;overflow:auto"></pre>
+        </div>`;
+
+      const preview = card.querySelector('[data-preview]');
+      const state = { ...values };
+
+      const paint = () => { preview.textContent = snippet.code(state); };
+
+      card.querySelectorAll('[data-field]').forEach((field) => {
+        on(field, 'input', () => { state[field.dataset.field] = field.value; paint(); });
+        on(field, 'change', () => { state[field.dataset.field] = field.value; paint(); });
+      });
+
+      on(card.querySelector('[data-copy]'), 'click', () => {
+        const code = snippet.code(state);
+        copy(code, `${snippet.title} copied · ${code.length} chars`);
+      });
+
+      paint();
+      return card;
+    }
+
+    SNIPPETS.forEach((snippet, index) => list.append(renderSnippet(snippet, index)));
+    $('#countTag').textContent = `${SNIPPETS.length} snippets`;
+    window.snippetVault = { SNIPPETS };
+  </script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

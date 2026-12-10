@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tick Clock · BloxdTools</title>
+  <meta name="description" content="Convert between seconds, game ticks and milliseconds, and work out loop and beat delays for Bloxd world code.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span>
+      <span class="crumb">/ Tick Clock</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../music/">Music Studio</a>
+      <a href="../animation/">Animation Studio</a>
+      <a href="../snippets/">Snippet Vault</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#timer"/></svg><span>PLAN / TICK CLOCK</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Tick Clock</h1>
+        <p class="lab-lede">Game time is counted in ticks — twenty to the second. Type a duration in any unit and the others follow, so the delay you paste into <code>setInterval</code> is the delay you meant.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn" id="copyMs" type="button">Copy milliseconds</button>
+      </div>
+    </div>
+
+    <div class="cols">
+      <section class="panel">
+        <div class="panel-head"><h2>Duration</h2><span class="spacer"></span><span class="tag">20 ticks / second</span></div>
+        <div class="panel-body">
+          <div class="fields">
+            <label class="field"><span class="lbl">Ticks</span><input id="ticks" type="number" min="0" step="1" value="20"></label>
+            <label class="field"><span class="lbl">Seconds</span><input id="seconds" type="number" min="0" step="0.05" value="1"></label>
+            <label class="field"><span class="lbl">Milliseconds</span><input id="ms" type="number" min="0" step="1" value="1000"></label>
+          </div>
+
+          <div class="stats" style="margin-top:16px">
+            <div class="stat is-brand"><b id="outMs">—</b><span>milliseconds</span></div>
+            <div class="stat"><b id="outFrames">—</b><span>frames at 60 fps</span></div>
+            <div class="stat"><b id="outMin">—</b><span>minutes</span></div>
+          </div>
+
+          <p class="note" style="margin-top:14px">Ticks are the game's internal step. World code timers use JavaScript milliseconds, so a 1-second loop is <code>setInterval(fn, 1000)</code>; a 4-tick animation step is 200&nbsp;ms.</p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Beat maths</h2></div>
+        <div class="panel-body">
+          <div class="fields">
+            <label class="field"><span class="lbl">Tempo (BPM)</span><input id="bpm" type="number" min="20" max="300" step="1" value="120"></label>
+            <label class="field"><span class="lbl">Note value</span>
+              <select id="noteValue">
+                <option value="1">Whole</option>
+                <option value="2">Half</option>
+                <option value="4" selected>Quarter</option>
+                <option value="8">Eighth</option>
+                <option value="16">Sixteenth</option>
+              </select>
+            </label>
+          </div>
+          <div class="kv" style="margin-top:14px">
+            <div><span class="k">one beat</span><b id="beatMs">—</b></div>
+            <div><span class="k">note length</span><b id="noteMs">—</b></div>
+            <div><span class="k">bar (4/4)</span><b id="barMs">—</b></div>
+            <div><span class="k">note in ticks</span><b id="noteTicks">—</b></div>
+          </div>
+          <p class="note" style="margin-top:12px">Use the note length as the gap between two sounds in a loop to keep a tune in time.</p>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Common delays</h2><span class="spacer"></span><span class="tag">click a row to copy</span></div>
+      <div class="panel-body tight">
+        <table>
+          <thead><tr><th>Name</th><th class="num">Ticks</th><th class="num">Milliseconds</th><th class="num">Seconds</th></tr></thead>
+          <tbody id="delayRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module" src="app.js"></script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

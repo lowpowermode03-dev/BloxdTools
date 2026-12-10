@@ -247,7 +247,7 @@ console.log('\n[11] block stack calculator math');
 // ---------------------------------------------------------------- image → schematic
 console.log('\n[12] image → schematic pipeline');
 {
-  const { PALETTE } = await import('../tools/img2schem/palette.js');
+  const { PALETTE } = await import('../assets/palette.js');
   const { nearestIndex, quantize, flatChunks, splitFlatParts } = await import('../tools/img2schem/convert.js');
   const { writeBloxdschem } = await import('../tools/lib/schem.js');
   const { parseBloxdschem } = await import('../tools/m2b/js/bloxd.js');
@@ -405,7 +405,7 @@ console.log('\n[12] image → schematic pipeline');
 // Texture metadata invariants; PNGs are data, never executed source.
 {
  const {BLOCK_TEXTURES}=await import('../assets/texture-manifest.js');
- const {PALETTE}=await import('../tools/img2schem/palette.js');
+ const {PALETTE}=await import('../assets/palette.js');
  const {textureUrl}=await import('../assets/textures.js');
  check('all conversion palette IDs have real texture mappings',PALETTE.every(b=>BLOCK_TEXTURES[b.id]));
  check('grass distinguishes top and side',BLOCK_TEXTURES[4].top==='grass_top'&&BLOCK_TEXTURES[4].side==='grass_block_side');
@@ -594,6 +594,66 @@ console.log('\n[12] image → schematic pipeline');
   check('music code passes the player id in world target', out.code.includes('playerId') && blockOut.code.includes('myId'));
   check('music instruments are Bloxd sound names', INSTRUMENTS.every((i) => ['harp_pling', 'bass', 'bassattack', 'sonarBeep', 'trumpetNote1', 'snare', 'hat', 'bd'].includes(i.id)));
   check('music presets all export inside limits', PRESETS.every((preset) => { const s = preset.build(); return generateCode(s).chars <= 16000; }));
+}
+
+
+console.log('\n[9] Small lab tools — pure maths');
+{
+  const volume = await import('../tools/volume/app.js');
+  const roofs = await import('../tools/roofs/app.js');
+  const shapes = await import('../tools/shapes/app.js');
+  const plan = await import('../tools/plan/app.js');
+  const heights = await import('../tools/heights/app.js');
+  const ticks = await import('../tools/ticks/app.js');
+
+  check('volume counts a solid box', volume.shapeBlocks(4, 3, 2, 'solid') === 24);
+  check('volume counts a hollow shell', volume.shapeBlocks(4, 3, 2, 'shell') === 24 - 2 * 1 * 0);
+  check('volume counts walls', volume.shapeBlocks(4, 3, 2, 'walls') === (8 + 4 - 4) * 3);
+  check('volume counts a floor', volume.shapeBlocks(4, 3, 2, 'floor') === 8);
+  check('volume counts a frame', volume.shapeBlocks(4, 3, 2, 'frame') === 4 * (4 + 3 + 2) - 8);
+  check('volume stacks round up', volume.stackCount(1000) === 2 && volume.stackCount(999) === 1);
+  check('volume prints a build time', volume.humanMinutes(120) === '2.0 h' && volume.humanMinutes(0.5) === '30s');
+
+  const gable = roofs.planRoof('gable', 15, 21, 1, 0);
+  check('roof gable rows shrink to the ridge', gable.rows[0].width === 15 && gable.rows.at(-1).width === 1);
+  check('roof gable totals add up', gable.total === gable.rows.reduce((n, r) => n + r.blocks, 0));
+  check('roof overhang widens the cover', roofs.planRoof('gable', 15, 21, 1, 2).cover[0] === 19);
+  check('roof hip cuts the depth too', (() => { const hip = roofs.planRoof('hip', 15, 21, 1, 0); return hip.rows.at(-1).depth < 21 && hip.total < roofs.planRoof('gable', 15, 21, 1, 0).total; })());
+
+  const disc = shapes.buildShape('circle', 8, 10, false);
+  check('shape disc is one layer', disc.layers.length === 1);
+  check('shape sphere counts match its layers', (() => {
+    const sphere = shapes.buildShape('sphere', 6, 10, false);
+    return sphere.count === sphere.layers.reduce((n, l) => n + l.count, 0) && sphere.count > 100;
+  })());
+  check('shape hollow shell is thinner than solid', (() => {
+    const solid = shapes.buildShape('sphere', 6, 10, false).count;
+    const shell = shapes.buildShape('sphere', 6, 10, true).count;
+    return shell > 0 && shell < solid;
+  })());
+
+  check('plan drag normalises direction', JSON.stringify(plan.dragRect({x: 5, z: 5}, {x: 2, z: 9})) === JSON.stringify({x: 2, z: 5, w: 4, h: 5}));
+  check('plan stats add areas', plan.planStats([{w: 2, h: 3}, {w: 4, h: 1}], 64).area === 10);
+
+  const totals = heights.heightTotals([1, 2, 3, 0]);
+  check('heightmap separates grass from dirt', totals.blocks === 6 && totals.grass === 3 && totals.dirt === 3);
+  check('heightmap histogram counts columns', totals.hist[0] === 1 && totals.hist[3] === 1);
+  check('heightmap colours are css', heights.heatColour(4).startsWith('rgb('));
+
+  check('ticks convert both directions', Math.abs(ticks.ticksToMs(20) - 1000) < 1e-9 && Math.abs(ticks.msToTicks(500) - 10) < 1e-9);
+  check('ticks beat maths is honest', Math.abs(ticks.beatsToMs(120, 4) - 500) < 1e-9);
+}
+
+console.log('\n[10] Schematic helpers');
+{
+  const info = await import('../tools/scheminfo/app.js');
+  const counts = info.countChunks([{blocks: [0, 0, 5, 5, 7]}]);
+  check('schema counts skip air', counts.air === 2 && counts.counts.get(5) === 2 && counts.counts.get(7) === 1);
+  const slices = await import('../tools/slices/app.js');
+  const layer = slices.layerGrid({size: [32, 2, 32], chunks: [{pos: [0, 0, 0], blocks: Uint32Array.from({length: 32768}, (_, i) => (i < 32 ? 9 : 0))}]}, 0);
+  check('slicer pulls the y0 row out', layer.count === 32 && layer.ids[0] === 9);
+  const empty = slices.layerGrid({size: [32, 2, 32], chunks: [{pos: [0, 0, 0], blocks: new Uint32Array(32768)}]}, 1);
+  check('slicer leaves higher layers empty', empty.count === 0);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

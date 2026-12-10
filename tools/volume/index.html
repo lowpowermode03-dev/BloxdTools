@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Build Volume · BloxdTools</title>
+  <meta name="description" content="Work out the block count for a cuboid build before you place the first block — solid, hollow shell, walls or floor, with stacks and build time.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span>
+      <span class="crumb">/ Build Volume</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../stack/">Material Calculator</a>
+      <a href="../shapes/">Shape Lab</a>
+      <a href="../plan/">Footprint Planner</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#stack"/></svg><span>PLAN / BUILD VOLUME</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Build Volume</h1>
+        <p class="lab-lede">Type the size of the box you want and see how many blocks it eats — solid, hollow, walls only or a floor. Stacks and a build-time estimate come along for free.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn" id="resetBtn" type="button">Reset</button>
+      </div>
+    </div>
+
+    <div class="cols wide-left">
+      <section class="panel">
+        <div class="panel-head"><h2>Size</h2><span class="spacer"></span><span class="tag" id="sizeTag">16 × 8 × 16</span></div>
+        <div class="panel-body">
+          <div class="fields">
+            <label class="field"><span class="lbl">Width (x)</span><input id="w" type="number" min="1" max="512" step="1" value="16"></label>
+            <label class="field"><span class="lbl">Height (y)</span><input id="h" type="number" min="1" max="512" step="1" value="8"></label>
+            <label class="field"><span class="lbl">Depth (z)</span><input id="d" type="number" min="1" max="512" step="1" value="16"></label>
+          </div>
+
+          <div class="fields" style="margin-top:14px">
+            <label class="field"><span class="lbl">Shape</span>
+              <select id="mode">
+                <option value="solid">Solid box</option>
+                <option value="shell">Hollow shell (1 thick)</option>
+                <option value="walls">Walls only</option>
+                <option value="floor">Floor only</option>
+                <option value="frame">Frame (edges only)</option>
+              </select>
+            </label>
+            <label class="field"><span class="lbl">Waste %</span><input id="waste" type="number" min="0" max="100" step="1" value="0"></label>
+            <label class="field"><span class="lbl">Blocks / minute</span><input id="rate" type="number" min="1" max="2000" step="5" value="60"></label>
+          </div>
+
+          <div class="row" style="margin-top:16px">
+            <button class="btn" type="button" data-preset="16,8,16">16³ room</button>
+            <button class="btn" type="button" data-preset="32,4,32">32² platform</button>
+            <button class="btn" type="button" data-preset="64,64,1">64² wall</button>
+            <button class="btn" type="button" data-preset="8,3,8">8³ hut</button>
+            <button class="btn" type="button" data-preset="128,1,128">128² floor</button>
+          </div>
+
+          <p class="note" style="margin-top:14px">A stack is 999 blocks in Bloxd. The time estimate assumes you place every block by hand at the rate you set — copy/paste and WorldEdit are faster.</p>
+        </div>
+      </section>
+
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-head"><h2>Blocks needed</h2></div>
+          <div class="panel-body">
+            <div class="stats">
+              <div class="stat is-brand"><b id="outBlocks">—</b><span>blocks</span></div>
+              <div class="stat"><b id="outStacks">—</b><span>stacks of 999</span></div>
+              <div class="stat"><b id="outTime">—</b><span>build time</span></div>
+            </div>
+            <div class="kv" style="margin-top:14px">
+              <div><span class="k">waste included</span><b id="outWaste">—</b></div>
+              <div><span class="k">chunks touched</span><b id="outChunks">—</b></div>
+              <div><span class="k">surface area</span><b id="outSurface">—</b></div>
+              <div><span class="k">volume filled</span><b id="outFill">—</b></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Every shape, same box</h2><span class="spacer"></span><span class="tag" id="cmpTag">—</span></div>
+      <div class="panel-body tight">
+        <table>
+          <thead><tr><th>Shape</th><th class="num">Blocks</th><th class="num">Stacks</th><th class="num">Share of solid</th><th class="num">Build time</th></tr></thead>
+          <tbody id="cmpRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module" src="app.js"></script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

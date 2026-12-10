@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pixel Canvas · BloxdTools</title>
+  <meta name="description" content="Draw block art on a grid, straight onto the real block palette — then export a PNG or a .bloxdschem wall.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span><span class="crumb">/ Pixel Canvas</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../img2schem/">Image to Schematic</a>
+      <a href="../banner/">Banner Maker</a>
+      <a href="../voxel/">Voxel Studio</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#pixel"/></svg><span>CREATE / PIXELS</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Pixel Canvas</h1>
+        <p class="lab-lede">Draw with real blocks. Every pixel is a block colour from the game's palette, so what you sketch here is what the schematic will look like on a wall.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn" id="pngBtn" type="button">PNG</button>
+        <button class="btn" id="schemBtn" type="button">.bloxdschem</button>
+      </div>
+    </div>
+
+    <div class="cols side">
+      <section class="panel">
+        <div class="panel-head"><h2>Colours</h2></div>
+        <div class="panel-body">
+          <div id="palette" style="display:grid;grid-template-columns:repeat(6,1fr);gap:5px"></div>
+          <div class="field" style="margin-top:12px">
+            <span class="lbl">More blocks</span>
+            <select id="picker"></select>
+          </div>
+          <div class="row" style="margin-top:12px">
+            <button class="btn" id="pencilBtn" type="button" aria-pressed="true">Pencil</button>
+            <button class="btn" id="eraseBtn" type="button" aria-pressed="false">Eraser</button>
+            <button class="btn" id="fillBtn" type="button" aria-pressed="false">Fill</button>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn quiet" id="undoBtn" type="button">Undo</button>
+            <button class="btn quiet" id="clearBtn" type="button">Clear</button>
+          </div>
+          <div class="field" style="margin-top:12px">
+            <span class="lbl">Grid</span>
+            <select id="size">
+              <option value="16">16 × 16</option>
+              <option value="32" selected>32 × 32</option>
+              <option value="48">48 × 48</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-head"><h2>Canvas</h2><span class="spacer"></span><span class="tag" id="usedTag">0 blocks</span></div>
+          <div class="panel-body">
+            <div class="board"><canvas id="board" class="pointer" width="512" height="512"></canvas><span class="board-hint">drag to draw · right-drag erases</span></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Materials</h2></div>
+          <div class="panel-body tight">
+            <div class="table-scroll" style="max-height:180px">
+              <table><thead><tr><th>Block</th><th class="num">Count</th></tr></thead><tbody id="countRows"></tbody></table>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module">
+    import {
+      $, on, int, clamp, fmt, paintGrid, paletteRgb, countGrid, schematicFromGrid,
+      download, downloadCanvas, PALETTE, blockName, swatchHtml, toast, saveLocal, loadLocal,
+    } from '../../assets/lab.js';
+
+    const KEY = 'bloxdtools.pixelart.v1';
+    const QUICK = ['White Wool', 'Light Gray Wool', 'Gray Wool', 'Black Wool', 'Red Wool', 'Orange Wool',
+      'Yellow Wool', 'Lime Wool', 'Green Wool', 'Cyan Wool', 'Light Blue Wool', 'Blue Wool',
+      'Purple Wool', 'Magenta Wool', 'Pink Wool', 'Brown Wool', 'Dirt', 'Grass Block'];
+
+    /** Flood fill on a grid copy. */
+    export function floodFill(ids, size, x0, y0, nextId) {
+      const out = ids.slice();
+      const target = out[y0 * size + x0];
+      if (target === nextId) return out;
+      const stack = [[x0, y0]];
+      while (stack.length) {
+        const [x, y] = stack.pop();
+        if (x < 0 || y < 0 || x >= size || y >= size) continue;
+        const index = y * size + x;
+        if (out[index] !== target) continue;
+        out[index] = nextId;
+        stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+      }
+      return out;
+    }
+
+    function init() {
+      const byName = (name) => PALETTE.find((entry) => entry.name === name);
+      const quick = QUICK.map(byName).filter(Boolean);
+      const palette = PALETTE;
+
+      let size = 32;
+      let ids = new Uint16Array(size * size);
+      let ink = quick[0]?.id || 106;
+      let tool = 'pencil';
+      let drawing = false;
+      let undoStack = [];
+
+      const board = $('#board');
+      const picker = $('#picker');
+      picker.innerHTML = palette
+        .slice()
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((entry) => `<option value="${entry.id}">${entry.name}</option>`).join('');
+
+      function renderPalette() {
+        $('#palette').innerHTML = quick.map((entry) => `
+          <button type="button" data-id="${entry.id}" title="${entry.name}"
+            style="height:30px;padding:0;border-radius:5px;border:1px solid ${entry.id === ink ? '#8be8da' : '#26303e'};background:${`rgb(${entry.rgb.join(',')})`};cursor:pointer"></button>`).join('');
+      }
+
+      function cell() {
+        const box = Math.min(560, ($('#board').parentElement.clientWidth || 560) - 28);
+        return Math.max(4, Math.floor(box / size));
+      }
+
+      function paint() {
+        const c = cell();
+        paintGrid(board, ids, size, size, { cell: c, grid: c >= 8 });
+        const counts = countGrid(ids);
+        const total = counts.reduce((n, entry) => n + entry.count, 0);
+        $('#usedTag').textContent = `${fmt(total)} blocks`;
+        $('#countRows').innerHTML = counts.length
+          ? counts.map((entry) => `<tr><td>${swatchHtml(entry.id)} ${blockName(entry.id)}</td><td class="num">${fmt(entry.count)}</td></tr>`).join('')
+          : '<tr><td colspan="2" class="dim">Nothing drawn yet.</td></tr>';
+      }
+
+      function at(event) {
+        const rect = board.getBoundingClientRect();
+        const unit = rect.width / size;
+        return {
+          x: clamp(Math.floor((event.clientX - rect.left) / unit), 0, size - 1),
+          y: clamp(Math.floor((event.clientY - rect.top) / unit), 0, size - 1),
+        };
+      }
+
+      function commit() {
+        undoStack.push(ids.slice());
+        if (undoStack.length > 40) undoStack.shift();
+      }
+
+      function drawAt(event, erase = false) {
+        const { x, y } = at(event);
+        const index = y * size + x;
+        if (tool === 'fill') {
+          commit();
+          ids = floodFill(ids, size, x, y, erase ? 0 : ink);
+        } else {
+          const value = erase || tool === 'erase' ? 0 : ink;
+          if (ids[index] === value) return;
+          ids[index] = value;
+        }
+        paint();
+        saveLocal(KEY, { size, ids: Array.from(ids) });
+      }
+
+      on(board, 'pointerdown', (event) => {
+        drawing = true;
+        board.setPointerCapture(event.pointerId);
+        if (tool !== 'fill') commit();
+        drawAt(event, event.button === 2 || event.shiftKey);
+      });
+      on(board, 'pointermove', (event) => { if (drawing) drawAt(event, event.buttons === 2 || event.shiftKey); });
+      on(window, 'pointerup', () => { drawing = false; });
+      on(board, 'contextmenu', (event) => event.preventDefault());
+
+      on($('#palette'), 'click', (event) => {
+        const btn = event.target.closest('[data-id]');
+        if (!btn) return;
+        ink = Number(btn.dataset.id);
+        picker.value = String(ink);
+        tool = 'pencil';
+        syncTools();
+        renderPalette();
+      });
+
+      on(picker, 'change', () => { ink = Number(picker.value); renderPalette(); });
+
+      function syncTools() {
+        for (const [id, name] of [['#pencilBtn', 'pencil'], ['#eraseBtn', 'erase'], ['#fillBtn', 'fill']]) {
+          const btn = $(id);
+          btn.classList.toggle('on', tool === name);
+          btn.setAttribute('aria-pressed', String(tool === name));
+        }
+      }
+
+      on($('#pencilBtn'), 'click', () => { tool = 'pencil'; syncTools(); });
+      on($('#eraseBtn'), 'click', () => { tool = 'erase'; syncTools(); });
+      on($('#fillBtn'), 'click', () => { tool = 'fill'; syncTools(); });
+
+      on($('#undoBtn'), 'click', () => {
+        if (!undoStack.length) { toast('Nothing to undo'); return; }
+        ids = undoStack.pop();
+        paint();
+        saveLocal(KEY, { size, ids: Array.from(ids) });
+      });
+
+      on($('#clearBtn'), 'click', () => {
+        commit();
+        ids = new Uint16Array(size * size);
+        paint();
+        saveLocal(KEY, { size, ids: Array.from(ids) });
+      });
+
+      on($('#size'), 'change', () => {
+        const next = int($('#size').value, 32);
+        const old = { size, ids };
+        size = next;
+        ids = new Uint16Array(size * size);
+        for (let y = 0; y < Math.min(size, old.size); y++) {
+          for (let x = 0; x < Math.min(size, old.size); x++) ids[y * size + x] = old.ids[y * old.size + x];
+        }
+        paint();
+      });
+
+      on($('#pngBtn'), 'click', () => {
+        const out = document.createElement('canvas');
+        paintGrid(out, ids, size, size, { cell: Math.max(8, Math.floor(512 / size)) });
+        downloadCanvas(out, 'pixel-art.png');
+      });
+
+      on($('#schemBtn'), 'click', () => {
+        download(schematicFromGrid(ids, size, size, 'pixel-art'), 'pixel-art.bloxdschem');
+        toast('Schematic saved');
+      });
+
+      const saved = loadLocal(KEY, null);
+      if (saved && Array.isArray(saved.ids)) {
+        size = clamp(int(saved.size, 32), 8, 64);
+        ids = new Uint16Array(size * size);
+        for (let i = 0; i < Math.min(ids.length, saved.ids.length); i++) ids[i] = saved.ids[i] | 0;
+        $('#size').value = String(size);
+      }
+
+      window.pixelCanvas = { floodFill };
+      renderPalette();
+      syncTools();
+      paint();
+    }
+
+    if (document.readyState !== 'loading') init(); else document.addEventListener('DOMContentLoaded', init);
+  </script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

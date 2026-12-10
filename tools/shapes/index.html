@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shape Lab · BloxdTools</title>
+  <meta name="description" content="Turn a radius into layer-by-layer block plans for circles, spheres, cylinders, pyramids and domes — copyable maps with exact block counts.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span>
+      <span class="crumb">/ Shape Lab</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../volume/">Build Volume</a>
+      <a href="../patterns/">Pattern Lab</a>
+      <a href="../roofs/">Roof Planner</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#shape"/></svg><span>PLAN / SHAPE LAB</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Shape Lab</h1>
+        <p class="lab-lede">Round builds are the hardest thing to eyeball. Pick a shape and a radius, and this writes the layer maps out block by block — with the exact count so you know what to farm.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn" id="copyBtn" type="button">Copy all layers</button>
+      </div>
+    </div>
+
+    <div class="cols side">
+      <section class="panel">
+        <div class="panel-head"><h2>Shape</h2></div>
+        <div class="panel-body">
+          <div class="field">
+            <span class="lbl">Kind</span>
+            <select id="kind">
+              <option value="circle">Circle (flat disc)</option>
+              <option value="cylinder">Cylinder</option>
+              <option value="sphere">Sphere</option>
+              <option value="dome">Dome (half sphere)</option>
+              <option value="pyramid">Step pyramid</option>
+              <option value="cone">Cone</option>
+            </select>
+          </div>
+
+          <div class="fields" style="margin-top:12px">
+            <label class="field"><span class="lbl">Radius</span><input id="radius" type="number" min="1" max="64" step="1" value="8"></label>
+            <label class="field" id="heightField"><span class="lbl">Height</span><input id="height" type="number" min="1" max="128" step="1" value="10"></label>
+          </div>
+
+          <label class="check" style="margin-top:14px"><input id="hollow" type="checkbox"> Hollow (shell only)</label>
+          <label class="check" style="margin-top:8px"><input id="sparse" type="checkbox"> Copied maps use <code>#</code> / <code>.</code></label>
+
+          <p class="note" style="margin-top:14px">Maps read like the world: the first row is north (−z), each column is +x. One character is one block.</p>
+        </div>
+      </section>
+
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-head"><h2>Counts</h2><span class="spacer"></span><span class="tag" id="shapeTag">disc r8</span></div>
+          <div class="panel-body">
+            <div class="stats">
+              <div class="stat is-brand"><b id="outBlocks">—</b><span>blocks</span></div>
+              <div class="stat"><b id="outLayers">—</b><span>layers</span></div>
+              <div class="stat"><b id="outFoot">—</b><span>footprint</span></div>
+              <div class="stat"><b id="outStacks">—</b><span>stacks</span></div>
+            </div>
+            <p class="note" style="margin-top:12px" id="shapeNote">—</p>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Layer maps</h2><span class="spacer"></span><span class="tag" id="layerTag">1 layer</span></div>
+          <div class="panel-body">
+            <div class="row" style="margin-bottom:10px">
+              <label class="field" style="flex:1;min-width:180px"><span class="lbl">Jump to layer</span>
+                <input id="layerJump" type="range" min="0" max="0" value="0">
+              </label>
+              <button class="btn" id="exportBtn" type="button">Download .txt</button>
+            </div>
+            <div id="maps" class="maps"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module" src="app.js"></script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

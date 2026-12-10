@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Banner Maker · BloxdTools</title>
+  <meta name="description" content="Type a word and get 5×7 block letters — a pixel banner you can preview, count and export as a .bloxdschem sign.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span><span class="crumb">/ Banner Maker</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../pixelart/">Pixel Canvas</a>
+      <a href="../patterns/">Pattern Lab</a>
+      <a href="../img2schem/">Image to Schematic</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#text"/></svg><span>CREATE / BANNER</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Banner Maker</h1>
+        <p class="lab-lede">A sign, a server name, a shop front. Type the words, pick two blocks, and this builds the 5×7 block letters, counts the materials and exports the banner as a schematic.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn" id="schemBtn" type="button">Download .bloxdschem</button>
+      </div>
+    </div>
+
+    <div class="cols side">
+      <section class="panel">
+        <div class="panel-head"><h2>Text</h2></div>
+        <div class="panel-body">
+          <label class="field"><span class="lbl">Words</span>
+            <input id="text" type="text" maxlength="24" value="BLOXD" autocomplete="off">
+          </label>
+          <div class="fields" style="margin-top:12px">
+            <label class="field"><span class="lbl">Letter size</span><input id="scale" type="number" min="1" max="4" value="2"></label>
+            <label class="field"><span class="lbl">Gap</span><input id="gap" type="number" min="0" max="4" value="1"></label>
+            <label class="field"><span class="lbl">Margin</span><input id="margin" type="number" min="0" max="6" value="1"></label>
+          </div>
+          <div class="field" style="margin-top:12px">
+            <span class="lbl">Ink block</span>
+            <select id="ink"></select>
+          </div>
+          <div class="field" style="margin-top:12px">
+            <span class="lbl">Backing</span>
+            <select id="back">
+              <option value="0">Nothing (letters only)</option>
+            </select>
+          </div>
+          <label class="check" style="margin-top:12px"><input id="outline" type="checkbox"> Backing frame around the text</label>
+        </div>
+      </section>
+
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-head"><h2>Preview</h2><span class="spacer"></span><span class="tag" id="sizeTag">—</span></div>
+          <div class="panel-body">
+            <div class="board"><canvas id="board" width="512" height="512"></canvas></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Materials</h2></div>
+          <div class="panel-body">
+            <div class="stats">
+              <div class="stat is-brand"><b id="outInk">0</b><span>letter blocks</span></div>
+              <div class="stat"><b id="outBack">0</b><span>backing blocks</span></div>
+              <div class="stat"><b id="outTotal">0</b><span>total</span></div>
+            </div>
+            <p class="note" style="margin-top:12px" id="note">Letters are 5 × 7 blocks; the size setting multiplies each pixel.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module">
+    import {
+      $, on, int, clamp, fmt, paintGrid, countGrid, schematicFromGrid, download,
+      PALETTE, blockName, swatchHtml, slug, toast,
+    } from '../../assets/lab.js';
+
+    const FONT = {
+      A: '.###./#...#/#...#/#####/#...#/#...#/#...#',
+      B: '####./#...#/#...#/####./#...#/#...#/####.',
+      C: '.###./#...#/#..../#..../#..../#...#/.###.',
+      D: '###../#..#./#...#/#...#/#...#/#..#./###..',
+      E: '#####/#..../#..../####./#..../#..../#####',
+      F: '#####/#..../#..../####./#..../#..../#....',
+      G: '.###./#...#/#..../#.###/#...#/#...#/.###.',
+      H: '#...#/#...#/#...#/#####/#...#/#...#/#...#',
+      I: '#####/..#../..#../..#../..#../..#../#####',
+      J: '..###/...#./...#./...#./...#./#..#./.##..',
+      K: '#...#/#..#./#.#../##.../#.#../#..#./#...#',
+      L: '#..../#..../#..../#..../#..../#..../#####',
+      M: '#...#/##.##/#.#.#/#.#.#/#...#/#...#/#...#',
+      N: '#...#/##..#/#.#.#/#..##/#...#/#...#/#...#',
+      O: '.###./#...#/#...#/#...#/#...#/#...#/.###.',
+      P: '####./#...#/#...#/####./#..../#..../#....',
+      Q: '.###./#...#/#...#/#...#/#.#.#/#..#./.##.#',
+      R: '####./#...#/#...#/####./#.#../#..#./#...#',
+      S: '.####/#..../#..../.###./....#/....#/####.',
+      T: '#####/..#../..#../..#../..#../..#../..#..',
+      U: '#...#/#...#/#...#/#...#/#...#/#...#/.###.',
+      V: '#...#/#...#/#...#/#...#/#...#/.#.#./..#..',
+      W: '#...#/#...#/#...#/#.#.#/#.#.#/##.##/#...#',
+      X: '#...#/#...#/.#.#./..#../.#.#./#...#/#...#',
+      Y: '#...#/#...#/.#.#./..#../..#../..#../..#..',
+      Z: '#####/....#/...#./..#../.#.../#..../#####',
+      0: '.###./#...#/#..##/#.#.#/##..#/#...#/.###.',
+      1: '..#../.##../..#../..#../..#../..#../#####',
+      2: '.###./#...#/....#/...#./..#../.#.../#####',
+      3: '####./....#/....#/.###./....#/....#/####.',
+      4: '...#./..##./.#.#./#..#./#####/...#./...#.',
+      5: '#####/#..../####./....#/....#/#...#/.###.',
+      6: '..##./.#.../#..../####./#...#/#...#/.###.',
+      7: '#####/....#/...#./..#../.#.../.#.../.#...',
+      8: '.###./#...#/#...#/.###./#...#/#...#/.###.',
+      9: '.###./#...#/#...#/.####/....#/...#./.##..',
+      ' ': '...../...../...../...../...../...../.....',
+      '.': '...../...../...../...../...../.##../.##..',
+      ',': '...../...../...../...../.##../.##../.#...',
+      '!': '..#../..#../..#../..#../..#../...../..#..',
+      '?': '.###./#...#/....#/...#./..#../...../..#..',
+      '-': '...../...../...../#####/...../...../.....',
+      ':': '...../.##../.##../...../.##../.##../.....',
+      "'": '..#../..#../...../...../...../...../.....',
+      '/': '....#/....#/...#./..#../.#.../#..../#....',
+      '+': '...../..#../..#../#####/..#../..#../.....',
+      '&': '.##../#..#./#.#../.#.../#.#.#/#..#./.##.#',
+    };
+
+    /** Render text into a block grid. Returns {ids,w,h,ink,back}. */
+    export function renderBanner(text, opts) {
+      const { scale = 2, gap = 1, margin = 1, inkId = 51, backId = 0, outline = false } = opts;
+      const chars = [...String(text).toUpperCase()].map((ch) => (FONT[ch] ? ch : ' '));
+      const letters = chars.length;
+      const w = Math.max(1, margin * 2 + letters * 5 * scale + Math.max(0, letters - 1) * gap * scale);
+      const h = Math.max(1, margin * 2 + 7 * scale + (outline ? 2 : 0));
+      const ids = new Uint16Array(w * h);
+
+      if (backId) ids.fill(backId);
+
+      const top = margin + (outline ? 1 : 0);
+      chars.forEach((ch, index) => {
+        const glyph = FONT[ch].split('/');
+        const originX = margin + (outline ? 1 : 0) + index * (5 * scale + gap * scale);
+        glyph.forEach((row, ry) => {
+          [...row].forEach((cell, rx) => {
+            if (cell !== '#') return;
+            for (let sy = 0; sy < scale; sy++) {
+              for (let sx = 0; sx < scale; sx++) {
+                const x = originX + rx * scale + sx;
+                const y = top + ry * scale + sy;
+                if (x >= 0 && x < w && y >= 0 && y < h) ids[y * w + x] = inkId;
+              }
+            }
+          });
+        });
+      });
+
+      if (outline && backId) {
+        const frame = backId === inkId ? 0 : backId;
+        for (let x = 0; x < w; x++) {
+          ids[x] = inkId;
+          ids[(h - 1) * w + x] = inkId;
+        }
+        for (let y = 0; y < h; y++) {
+          ids[y * w] = inkId;
+          ids[y * w + w - 1] = inkId;
+        }
+        void frame;
+      }
+
+      const counts = countGrid(ids);
+      return {
+        ids, w, h,
+        ink: counts.find((c) => c.id === inkId)?.count || 0,
+        back: backId ? counts.find((c) => c.id === backId)?.count || 0 : 0,
+        total: counts.reduce((n, c) => n + c.count, 0),
+      };
+    }
+
+    const choices = PALETTE.filter((entry) => /Wool|Concrete|Planks|Stone|Log/.test(entry.name));
+
+    function init() {
+      const inkEl = $('#ink');
+      const backEl = $('#back');
+      inkEl.innerHTML = choices.map((entry) => `<option value="${entry.id}"${entry.id === 51 ? ' selected' : ''}>${entry.name}</option>`).join('');
+      backEl.innerHTML = '<option value="0">Nothing (letters only)</option>'
+        + choices.map((entry) => `<option value="${entry.id}"${entry.id === 86 ? ' selected' : ''}>${entry.name}</option>`).join('');
+
+      const read = () => ({
+        text: $('#text').value || 'BLOXD',
+        scale: clamp(int($('#scale').value, 2), 1, 4),
+        gap: clamp(int($('#gap').value, 1), 0, 4),
+        margin: clamp(int($('#margin').value, 1), 0, 6),
+        inkId: Number(inkEl.value),
+        backId: Number(backEl.value),
+        outline: $('#outline').checked,
+      });
+
+      let last = null;
+
+      function render() {
+        const opts = read();
+        last = renderBanner(opts.text, opts);
+        const cell = clamp(Math.floor(620 / Math.max(last.w, last.h)), 2, 24);
+        // Grid lines cut 5x7 letters into loose blocks at preview sizes, so only draw
+        // them when a block is big enough to read as a cell.
+        paintGrid($('#board'), last.ids, last.w, last.h, { cell, grid: cell >= 16 });
+        $('#outInk').textContent = fmt(last.ink);
+        $('#outBack').textContent = fmt(last.back);
+        $('#outTotal').textContent = fmt(last.total);
+        $('#sizeTag').textContent = `${last.w} × ${last.h}`;
+        $('#note').textContent = `${opts.text.toUpperCase().slice(0, 24)} is ${last.w} blocks wide and ${last.h} tall — ${fmt(last.total)} blocks in total.`;
+        return last;
+      }
+
+      for (const el of [$('#text'), $('#scale'), $('#gap'), $('#margin'), $('#ink'), $('#back'), $('#outline')]) {
+        on(el, el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input', render);
+      }
+      on($('#text'), 'input', render);
+
+      on($('#schemBtn'), 'click', () => {
+        const plan = render();
+        const bytes = schematicFromGrid(plan.ids, plan.w, plan.h, slug($('#text').value || 'banner'));
+        download(bytes, `${slug($('#text').value || 'banner')}.bloxdschem`);
+        toast('Banner saved');
+      });
+
+      window.bannerMaker = { renderBanner, FONT };
+      render();
+    }
+
+    if (document.readyState !== 'loading') init(); else document.addEventListener('DOMContentLoaded', init);
+  </script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

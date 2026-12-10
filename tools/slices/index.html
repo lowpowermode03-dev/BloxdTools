@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Layer Slicer · BloxdTools</title>
+  <meta name="description" content="Slice a .bloxdschem layer by layer, look at each floor from above and save any layer as a PNG for a build plan or a wiki page.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span>
+      <span class="crumb">/ Layer Slicer</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../scheminfo/">Schematic Inspector</a>
+      <a href="../painter/">Map Painter</a>
+      <a href="../m2b/">Schematic Converter</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#layers"/></svg><span>INSPECT / LAYERS</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Layer Slicer</h1>
+        <p class="lab-lede">Every floor of a build, seen from above. Load a schematic, step through the layers and save the one you need as a PNG — handy for build plans, tutorials and wiki pages.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn" id="pngBtn" type="button" disabled>Save this layer</button>
+      </div>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2>File</h2><span class="spacer"></span><span class="tag" id="fileTag">nothing loaded</span></div>
+      <div class="panel-body">
+        <div class="row">
+          <label class="btn primary" style="cursor:pointer">
+            Choose a .bloxdschem
+            <input id="file" type="file" accept=".bloxdschem" hidden>
+          </label>
+          <span class="status-line" id="status">Bloxd schematics only — use the converter for Minecraft files.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="intro" style="margin-top:14px">
+      <div class="panel-head"><h2>What you get</h2><span class="spacer"></span><span class="tag">waiting for a file</span></div>
+      <div class="panel-body">
+        <ol class="steps">
+          <li><b>Drop a schematic</b> — anything the converter or the paint tools wrote.</li>
+          <li><b>Step through layers</b> — the slider and the arrow buttons walk from y 0 to the roof.</li>
+          <li><b>Read the floor</b> — block counts for the layer, plus a bar chart of every layer so empty floors stand out.</li>
+          <li><b>Take it away</b> — save the current layer as a PNG for a build plan or a wiki page.</li>
+        </ol>
+      </div>
+    </section>
+
+    <div class="cols wide-left" id="work" hidden style="margin-top:14px">
+      <section class="panel">
+        <div class="panel-head"><h2>Layer</h2><span class="spacer"></span><span class="tag" id="layerTag">y 0</span></div>
+        <div class="panel-body">
+          <div class="board" id="boardWrap">
+            <canvas id="board" width="512" height="512" aria-label="Layer preview"></canvas>
+          </div>
+          <div class="row" style="margin-top:12px">
+            <button class="btn" id="downBtn" type="button" aria-label="Previous layer">◀</button>
+            <input id="layer" type="range" min="0" max="0" value="0" style="flex:1;min-width:120px">
+            <button class="btn" id="upBtn" type="button" aria-label="Next layer">▶</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-head"><h2>This layer</h2></div>
+          <div class="panel-body">
+            <div class="stats">
+              <div class="stat is-brand"><b id="outBlocks">—</b><span>blocks</span></div>
+              <div class="stat"><b id="outKinds">—</b><span>kinds</span></div>
+              <div class="stat"><b id="outSize">—</b><span>footprint</span></div>
+            </div>
+            <div class="table-scroll" style="max-height:190px;margin-top:12px">
+              <table>
+                <thead><tr><th>Block</th><th>Name</th><th class="num">Count</th></tr></thead>
+                <tbody id="rows"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>All layers</h2><span class="spacer"></span><span class="tag" id="countTag">—</span></div>
+          <div class="panel-body tight">
+            <div class="table-scroll" style="max-height:220px">
+              <table>
+                <thead><tr><th class="num">Y</th><th class="num">Blocks</th><th>Bar</th></tr></thead>
+                <tbody id="layerRows"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module" src="app.js"></script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 import { getTexture, preloadTextures } from '../../assets/textures.js';
 import { targetSize as fitSize } from './size.js';
-    import { PALETTE } from './palette.js';
+    import { PALETTE } from '../../assets/palette.js';
     import { quantize, flatChunks, splitFlatParts } from './convert.js';
     import { writeBloxdschem } from '../lib/schem.js';
     import { makeZip } from '../m2b/js/util.js';

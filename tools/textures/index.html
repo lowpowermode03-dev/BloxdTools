@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Texture Browser · BloxdTools</title>
+  <meta name="description" content="Every block texture the site ships, at full pixel size — search by name or id, copy the id, download the PNG.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span>
+      <span class="crumb">/ Texture Browser</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../blocks/">Block Explorer</a>
+      <a href="../palette/">Palette Reader</a>
+      <a href="../img2schem/">Image to Schematic</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#texture"/></svg><span>INSPECT / TEXTURES</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Texture Browser</h1>
+        <p class="lab-lede">The block art behind every tool on this site. Search, click a tile to copy its id, or take the PNG — they are 16×16, so blowing them up shows exactly the pixels a builder sees in game.</p>
+      </div>
+      <div class="lab-aside">
+        <span class="chip" id="count">—</span>
+      </div>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Blocks</h2><span class="spacer"></span>
+        <label class="field" style="width:120px"><span class="lbl">Tile size</span>
+          <select id="zoom"><option value="64">Small</option><option value="88" selected>Medium</option><option value="120">Large</option></select>
+        </label>
+      </div>
+      <div class="panel-body">
+        <div class="row" style="margin-bottom:12px">
+          <input id="q" type="search" placeholder="Search by name or block id…" style="flex:1;min-width:220px" autocomplete="off">
+          <span class="status-line" id="status"></span>
+        </div>
+        <div class="tex-grid" id="grid"></div>
+        <p id="empty" class="empty-note" hidden>No block matches that search.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module" src="app.js"></script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>

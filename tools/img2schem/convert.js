@@ -5,7 +5,7 @@
  * chunk arrays / file bytes.
  */
 
-import { PALETTE } from './palette.js';
+import { PALETTE } from '../../assets/palette.js';
 
 /** Nearest palette color, weighted RGB (redmean) distance. */
 export function nearestIndex(r, g, b, palette = PALETTE) {
