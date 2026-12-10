@@ -233,6 +233,9 @@ try{
  await page.click('#tabs button[data-tab="sounds"]');
  await page.waitForTimeout(200);
  ok('reference lists all sounds', (await page.locator('.ref-chip').count())===443);
+ await page.click('#tabs button[data-tab="presets"]');
+ await page.waitForTimeout(200);
+ ok('reference lists particle presets', (await page.locator('.ref-chip').count())===121);
  await page.click('#tabs button[data-tab="blocks"]');
  await page.fill('#q','gold');
  await page.waitForTimeout(250);
@@ -476,6 +479,9 @@ try{
  await page.click('#tabs button[data-tab="sounds"]');
  await page.waitForTimeout(200);
  ok('reference lists all sounds', (await page.locator('.ref-chip').count())===443);
+ await page.click('#tabs button[data-tab="presets"]');
+ await page.waitForTimeout(200);
+ ok('reference lists particle presets', (await page.locator('.ref-chip').count())===121);
  await page.click('#tabs button[data-tab="blocks"]');
  await page.fill('#q','gold');
  await page.waitForTimeout(250);
@@ -571,6 +577,9 @@ try{
  await page.click('#tabs button[data-tab="sounds"]');
  await page.waitForTimeout(200);
  ok('reference lists all sounds', (await page.locator('.ref-chip').count())===443);
+ await page.click('#tabs button[data-tab="presets"]');
+ await page.waitForTimeout(200);
+ ok('reference lists particle presets', (await page.locator('.ref-chip').count())===121);
  await page.click('#tabs button[data-tab="blocks"]');
  await page.fill('#q','gold');
  await page.waitForTimeout(250);

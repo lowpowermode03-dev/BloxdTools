@@ -31,7 +31,7 @@
     <div class="lab-head">
       <div>
         <h1>World Code Reference</h1>
-        <p class="lab-lede">The whole Bloxd world-code surface in one page: <b id="nApi">252</b> methods with their real parameter names and return types, <b id="nCb">84</b> callbacks, <b id="nSound">443</b> sounds, <b id="nParticle">13</b> particle textures, <b id="nIcon">96</b> ingame icons, <b id="nBlock">1,533</b> block names and <b id="nItem">1,532</b> item names. Search, open a signature, copy it into your script.</p>
+        <p class="lab-lede">The whole Bloxd world-code surface in one page: <b id="nApi">252</b> methods with their real parameter names and return types, <b id="nCb">84</b> callbacks, <b id="nSound">443</b> sounds, <b id="nParticle">13</b> particle textures and <b id="nPreset">121</b> presets, <b id="nIcon">96</b> ingame icons, <b id="nBlock">1,533</b> block names and <b id="nItem">1,532</b> item names. Search, open a signature, copy it into your script.</p>
       </div>
       <div class="lab-aside">
         <a class="btn" href="../playground/">Open playground</a>
@@ -56,7 +56,7 @@
 
   <script type="module">
     import {
-      API, CALLBACKS, SOUNDS, PARTICLE_TEXTURES, INGAME_ICONS, signature,
+      API, CALLBACKS, SOUNDS, PARTICLE_TEXTURES, PARTICLE_PRESETS, INGAME_ICONS, signature,
     } from '../../assets/bloxd-api.js';
     import { BLOCKS, ITEMS } from '../../assets/bloxd-names.js';
 
@@ -71,7 +71,8 @@
       { id: 'methods', label: 'Methods', rows: METHODS, unit: 'methods' },
       { id: 'callbacks', label: 'Callbacks', rows: CALLBACKS_SORTED, unit: 'callbacks' },
       { id: 'sounds', label: 'Sounds', names: SOUNDS, unit: 'sounds' },
-      { id: 'particles', label: 'Particles', names: PARTICLE_TEXTURES, unit: 'textures' },
+      { id: 'particles', label: 'Textures', names: PARTICLE_TEXTURES, unit: 'textures' },
+      { id: 'presets', label: 'Presets', names: PARTICLE_PRESETS, unit: 'presets' },
       { id: 'icons', label: 'Icons', names: INGAME_ICONS, unit: 'icons' },
       { id: 'blocks', label: 'Blocks', names: BLOCKS, unit: 'block names' },
       { id: 'items', label: 'Items', names: ITEMS, unit: 'item names' },
@@ -82,6 +83,7 @@
       callbacks: 'Callbacks are assigned, not called: <code>onPlayerJoin = (playerId, fromGameReset) =&gt; {}</code>. The <code>tick</code> callback runs 20 times a second and receives the fixed timestep in ms.',
       sounds: 'Pass any of these to <code>api.playSound</code> or <code>api.broadcastSound</code>. You may also pass a prefix (e.g. <code>"grass"</code>) and the game picks a random matching sound.',
       particles: 'The <code>texture</code> values accepted by <code>api.playParticleEffect</code>. The effect also needs <code>pos1</code>, <code>pos2</code> and optionally <code>dir1</code>, <code>dir2</code>, <code>minLifeTime</code>, <code>maxLifeTime</code>, <code>manualEmitCount</code>.',
+      presets: 'Instead of a texture, <code>api.playParticleEffect</code> takes <code>presetId</code> for an effect the game already ships (mob taming, spawners, firecrackers, potion auras). Presets ignore the hand-written particle fields.',
       icons: 'Ingame icons for <code>CustomTextStyling</code>: <code>api.sendMessage(playerId, [{ icon: "Speed" }, " ..."])</code>. Font Awesome classes such as <code>fa-solid fa-heart</code> also work when no ingame icon fits.',
       blocks: 'Root block names, exactly as <code>api.setBlock</code> expects them. Variants listed with <code>[0-3]</code>-style suffixes in the source append that suffix to the root name.',
       items: 'Item names for <code>api.giveItem</code>, <code>api.getInventoryItemAmount</code> and shop entries. Names are case sensitive.',
@@ -94,6 +96,7 @@
     $('nCb').textContent = CALLBACKS_SORTED.length;
     $('nSound').textContent = SOUNDS.length;
     $('nParticle').textContent = PARTICLE_TEXTURES.length;
+    $('nPreset').textContent = PARTICLE_PRESETS.length;
     $('nIcon').textContent = INGAME_ICONS.length;
     $('nBlock').textContent = BLOCKS.length.toLocaleString('en-US');
     $('nItem').textContent = ITEMS.length.toLocaleString('en-US');
@@ -252,7 +255,7 @@
     applyHash();
     window.addEventListener('hashchange', applyHash);
 
-    window.worldCodeReference = { tabs: TABS.map((entry) => entry.id), counts: { methods: METHODS.length, callbacks: CALLBACKS_SORTED.length, sounds: SOUNDS.length, particles: PARTICLE_TEXTURES.length, icons: INGAME_ICONS.length, blocks: BLOCKS.length, items: ITEMS.length } };
+    window.worldCodeReference = { tabs: TABS.map((entry) => entry.id), counts: { methods: METHODS.length, callbacks: CALLBACKS_SORTED.length, sounds: SOUNDS.length, particles: PARTICLE_TEXTURES.length, presets: PARTICLE_PRESETS.length, icons: INGAME_ICONS.length, blocks: BLOCKS.length, items: ITEMS.length } };
   </script>
 </body>
 </html>

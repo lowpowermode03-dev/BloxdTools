@@ -217,12 +217,23 @@ block and particle-texture literals, flags callback names that are not Bloxd
 callbacks and identifiers a callback never supplied, shows the real signature and
 parameter docs under the caret, and strips TypeScript (annotations, interfaces,
 generics, `as`) to plain JavaScript with an optional ES5 pass. **World Code
-Reference** browses all of that data — signatures, params, sounds, textures, icons,
-blocks and items — with search and copy. **Tick Simulator** runs world code against
+Reference** browses all of that data — signatures, params, sounds, textures,
+particle presets, icons, blocks and items — with search, copy and deep links
+(`#playSound`). **Tick Simulator** runs world code against
 a mock `api` built from the same 252 methods: it allows only real call names, models
 players, blocks, inventories, effects and sounds, fires the callbacks the script
 assigned (`tick = (ms) => {}`, never `onTick(fn)`), drives `setTimeout` on a virtual
 clock, honours breakpoints and records every call per tick with a fixed work weight.
+Where the data comes from: the live client bundle (`bundles/bloxd.io/main.js` in
+the public Bloxd build-monitor archive) is a 4 MB webpack build with mangled names,
+so grepping it for `api.playSound` finds nothing; what it does tell us is the
+capability inventory — 758 chunks including `blockFaceTable`, `blockIconDrawing`,
+`blockModelIcons`, `meshWorkerLoader`, `defaultTexturePack`, `procGenWorker` and
+`worldgenWorker`, plus one `clientGame-*` chunk per minigame. The callable surface
+comes from the community API reference (Bloxdy/code-api, MIT) and the literal
+unions are cross-checked against `bloxd.io.d.ts`. Textures in the Texture Browser
+are the ones already unpacked into `assets/textures/`.
+
 The reference data is generated, not typed by hand: `python3 scripts/gen-bloxd-api.py <code-api checkout>`
 rewrites both files from the upstream markdown, and the test suite fails if the counts drift
 (252 methods, 84 callbacks, 443 sounds, 1,533 block names, 1,532 item names).
