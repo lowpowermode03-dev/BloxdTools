@@ -656,5 +656,47 @@ console.log('\n[10] Schematic helpers');
   check('slicer leaves higher layers empty', empty.count === 0);
 }
 
+console.log('\n[11] Tick simulator');
+{
+  const { createSim, SOUNDS } = await import('../tools/simulate/runtime.js');
+  check('simulator knows the eight note sounds', SOUNDS.length === 8 && SOUNDS.includes('harp_pling'));
+
+  const sim = createSim({
+    tickMs: 50,
+    code: [
+      'let n = 0;',
+      'onPlayerJoin((id) => api.sendMessage(id, "welcome"));',
+      'onTick(() => { n += 1; api.log("tick", n); });',
+    ].join('\n'),
+  });
+  check('simulator compiles the script', sim.started === true);
+  sim.spawn('Ana');
+  check('spawn fires onPlayerJoin', sim.log.some((row) => row.kind === 'message' && row.text.includes('welcome')));
+  sim.step();
+  sim.step();
+  check('step advances one tick at a time', sim.tick === 2 && sim.time === 100);
+  check('tick handler runs each step', sim.log.filter((row) => row.kind === 'log').length === 2);
+  check('api calls are counted', sim.stats().totalCalls >= 3);
+
+  const timerSim = createSim({
+    tickMs: 100,
+    code: 'setTimeout(() => api.log("late"), 300);',
+  });
+  timerSim.run(4);
+  check('timers fire on the simulated clock', timerSim.log.some((row) => row.text === 'late' && row.tick === 3));
+
+  const breakSim = createSim({ code: 'onTick(() => { api.log("x"); });' });
+  breakSim.breakAt.add(3);
+  const stopped = breakSim.run(10);
+  check('breakpoint stops the run before the tick', stopped.stopped === 'breakpoint' && breakSim.tick === 2);
+
+  const badSim = createSim({ code: 'onTick(() => { missing(); });' });
+  badSim.step();
+  check('errors are captured with a line number', badSim.errors.length === 1 && badSim.errors[0].line >= 1);
+
+  const syntaxSim = createSim({ code: 'onTick(() => { ' });
+  check('a syntax error leaves the sim unstarted', syntaxSim.started === false && syntaxSim.errors.length === 1);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -86,10 +86,112 @@
   </footer>
 
   <script type="module">
-    import { $, on, fmt, copy, toast } from '../../assets/lab.js';
+    import { $, on, fmt, copy, toast, BLOCK_NAMES } from '../../assets/lab.js';
+    import { idToNameJson } from '../m2b/js/blockdata.js';
 
     const LIMIT_CHARS = 16000;
     const LIMIT_LINES = 500;
+
+    const SOUNDS = ['harp_pling', 'bass', 'bassattack', 'sonarBeep', 'trumpetNote1', 'snare', 'hat', 'bd'];
+    // The converter ships the full id -> name table for the game, which is the
+    // only honest list to check a setBlock literal against.
+    const BLOCK_TABLE = typeof idToNameJson === 'string' ? JSON.parse(idToNameJson) : idToNameJson;
+    const BLOCK_LOOKUP = new Set(
+      [...Object.values(BLOCK_TABLE), ...Object.values(BLOCK_NAMES)]
+        .filter((name) => typeof name === 'string' && !name.includes('|meta|') && !name.startsWith('INTERNAL_'))
+        .map((name) => name.toLowerCase()),
+    );
+
+    /** Blank out comments and string bodies, keeping every offset where it was. */
+    export function maskCode(text) {
+      let out = '';
+      let i = 0;
+      while (i < text.length) {
+        const ch = text[i];
+        const next = text[i + 1];
+        if (ch === '/' && next === '/') {
+          while (i < text.length && text[i] !== '\n') { out += ' '; i++; }
+          continue;
+        }
+        if (ch === '/' && next === '*') {
+          out += '  ';
+          i += 2;
+          while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) { out += text[i] === '\n' ? '\n' : ' '; i++; }
+          if (i < text.length) { out += '  '; i += 2; }
+          continue;
+        }
+        if (ch === '"' || ch === "'" || ch === '`') {
+          const quote = ch;
+          out += ch;
+          i++;
+          while (i < text.length) {
+            if (text[i] === '\\') { out += '  '; i += 2; continue; }
+            if (text[i] === quote) break;
+            out += text[i] === '\n' ? '\n' : ' ';
+            i++;
+          }
+          if (i < text.length) { out += quote; i++; }
+          continue;
+        }
+        out += ch;
+        i++;
+      }
+      return out;
+    }
+
+    /**
+     * Walk the code once and note where loops, onTick regions and api calls sit.
+     * Positions come from the masked copy so strings and comments never count.
+     */
+    export function outline(text) {
+      const masked = maskCode(text);
+      const lineAt = (index) => text.slice(0, index).split('\n').length;
+      const loops = [];
+      const calls = [];
+      const stack = [];
+      let tickRegion = null;
+      let pendingLoop = null;
+      let loopDepth = 0;
+
+      for (let i = 0; i < masked.length; i++) {
+        const ch = masked[i];
+        if (ch === '{') {
+          stack.push(pendingLoop);
+          if (pendingLoop) loopDepth += 1;
+          pendingLoop = null;
+          continue;
+        }
+        if (ch === '}') {
+          const top = stack.pop();
+          if (top) loopDepth -= 1;
+          continue;
+        }
+        if (!/[A-Za-z_$]/.test(ch)) continue;
+        let end = i;
+        while (end < masked.length && /[\w$]/.test(masked[end])) end += 1;
+        const word = masked.slice(i, end);
+
+        if (word === 'for' || word === 'while') {
+          pendingLoop = { line: lineAt(i) };
+          loops.push({ line: lineAt(i), depth: loopDepth + 1 });
+        } else if (word === 'getPlayerIds' || word === 'sendMessage' || word === 'playSound' || word === 'setBlock' || word === 'setBlockRect') {
+          calls.push({ name: word, line: lineAt(i), depth: loopDepth });
+        } else if (word === 'onTick') {
+          const open = masked.indexOf('{', end);
+          if (open >= 0) {
+            let depth = 0;
+            let close = open;
+            for (; close < masked.length; close++) {
+              if (masked[close] === '{') depth += 1;
+              else if (masked[close] === '}') { depth -= 1; if (depth === 0) break; }
+            }
+            tickRegion = { from: lineAt(open), to: lineAt(close) };
+          }
+        }
+        i = end - 1;
+      }
+      return { loops, calls, tickRegion };
+    }
 
     /** Pure analysis of a script. Exposed on window for testing. */
     export function scan(text) {
@@ -113,11 +215,47 @@
       if (/console\.log/.test(text)) warnings.push({ level: 'note', text: 'console.log calls do nothing in game — drop them before shipping.' });
       if (/\bdebugger\b/.test(text)) warnings.push({ level: 'bad', text: 'A debugger statement will freeze the tick loop when devtools are open.' });
       if (/\beval\s*\(/.test(text)) warnings.push({ level: 'warn', text: 'eval() is slow inside tick and usually hides a simpler branch.' });
-      lines.forEach((line, i) => {
-        if (/for\s*\([^)]*\)\s*\{\s*$/.test(line) && /for\s*\([^)]*\)/.test(lines[i + 1] || '')) {
-          warnings.push({ level: 'warn', text: `Nested loop at line ${i + 1}: inside tick this is O(n²) and will bill you every tick.` });
+      const shape = outline(text);
+      const inTick = (line) => shape.tickRegion && line >= shape.tickRegion.from && line <= shape.tickRegion.to;
+
+      const nested = shape.loops.filter((loop) => loop.depth >= 2);
+      if (nested.length) {
+        const inside = nested.filter((loop) => inTick(loop.line));
+        warnings.push({
+          level: inside.length ? 'bad' : 'warn',
+          text: inside.length
+            ? `Loop inside a loop inside onTick (line ${inside[0].line}) - that is O(n squared) on every tick.`
+            : `Loop inside a loop (line ${nested[0].line}) - fine once at load, O(n squared) if a tick runs it.`,
+        });
+      }
+
+      const idsInLoop = shape.calls.filter((call) => call.name === 'getPlayerIds' && call.depth >= 1);
+      if (idsInLoop.length) {
+        warnings.push({
+          level: 'warn',
+          text: `api.getPlayerIds() is called inside a loop (line ${idsInLoop[0].line}) - call it once and loop over the copy.`,
+        });
+      }
+
+      const tickLoops = shape.loops.filter((loop) => inTick(loop.line) && loop.depth === 1);
+      if (tickLoops.length && !nested.length) {
+        warnings.push({ level: 'note', text: `${tickLoops.length} loop${tickLoops.length === 1 ? '' : 's'} inside onTick - watch how many api calls each pass makes.` });
+      }
+
+      for (const match of text.matchAll(/api\.playSound\s*\([^)]*?['"]([^'"]+)['"]/g)) {
+        if (!SOUNDS.includes(match[1])) {
+          warnings.push({ level: 'warn', text: `playSound uses "${match[1]}", which is not one of the ${SOUNDS.length} note sounds the game plays.` });
         }
-      });
+      }
+
+      for (const match of text.matchAll(/api\.(?:setBlock|setBlockRect)\s*\(([^)]*)\)/g)) {
+        const literal = [...match[1].matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]).pop();
+        if (!literal) continue;
+        if (!BLOCK_LOOKUP.has(literal.toLowerCase())) {
+          warnings.push({ level: 'bad', text: `"${literal}" is not a block name - setBlock would place nothing. Check the Block Explorer for the spelling.` });
+        }
+      }
+
       if (/setInterval\s*\([^,]+,\s*(?:[0-9]|[1-9][0-9])\s*\)/.test(text)) {
         warnings.push({ level: 'warn', text: 'setInterval below 100 ms runs faster than the world can keep up — 1000 ms is one second.' });
       }

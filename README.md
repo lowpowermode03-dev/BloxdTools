@@ -1,7 +1,7 @@
 # BloxdTools
 
 **BloxdTools** is a free, browser-based toolbox for [Bloxd.io](https://bloxd.io) creators —
-a suite of 34 tools that each run entirely in your browser: a **Schematic Converter**
+a suite of 35 tools that each run entirely in your browser: a **Schematic Converter**
 (Minecraft ⇄ Bloxd), a **Bloxd Replay Extractor**, a **Map Painter** and a **Block
 Explorer**, coordinate and material calculators, an **Image → Schematic** converter,
 a **3D Voxel Studio**, a no-code **Shader Studio**, studios for **meshes, animation,
@@ -204,7 +204,17 @@ terrain and exports the heightmap as PNG or JSON; Waypoints stores labelled coor
 with a live distance readout; and Tick Clock converts between ticks, milliseconds and
 seconds (20 ticks = 1 s).
 
-### Inspector labs — `tools/{scheminfo,slices,textures,palette,notes,lint,json}/`
+### Code labs — `tools/{simulate,lint,snippets}/`
+
+**Tick Simulator** runs world code against a mock `api`: it steps the 20 Hz loop
+by hand, fires `setTimeout`/`setInterval` on a simulated clock, spawns fake players
+so `onPlayerJoin` fires, honours breakpoints and records every api call per tick
+with a fixed work weight. **Code Lint** reads the script with a small tokenizer and
+flags loops nested inside `onTick`, `getPlayerIds()` called inside a loop, sound
+names that are not one of the eight note sounds, and `setBlock` strings that are not
+in the game's 2,000-name block table. **Snippet Vault** holds eight working fragments.
+
+### Inspector labs — `tools/{scheminfo,slices,textures,palette,notes,json}/`
 
 Read-only pages. Schematic Inspector prints the header, size and palette of a
 `.bloxdschem`; Layer Slicer cuts one into per-layer maps; Texture Browser shows all
@@ -234,9 +244,9 @@ npm ci
 npm test
 ```
 
-The suite runs **243 Node checks** over golden fixture data kept in `tests/fixtures/`
+The suite runs **253 Node checks** over golden fixture data kept in `tests/fixtures/`
 (parsing, rewriting, codecs, byte-parity, chunk splitting, round-trips, block mappings,
-schematic writing, ZIP output and the small-lab maths), plus a **208-check browser
+schematic writing, ZIP output and the small-lab maths), plus a **220-check browser
 smoke suite** (`node tests/browser-smoke.mjs`) that loads every page, checks it fits
 desktop and mobile viewports, and exercises each lab's controls.
 

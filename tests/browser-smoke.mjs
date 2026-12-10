@@ -47,7 +47,7 @@ try{
  ok('image export preserves dimensions',JSON.stringify(parsed.size)==='[128,1,64]');
  ok('image preview matches exported size',await page.locator('#result').evaluate(c=>Number(c.dataset.blockWidth)===128&&Number(c.dataset.blockHeight)===64));
  ok('image export contains painted blocks',parsed.chunks.some(c=>c.blocks.some(b=>b!==0)));
- for(const tool of ['','tools/coords/','tools/stack/','tools/painter/','tools/blocks/','tools/voxel/','tools/m2b/','tools/replay/','tools/shaders/','tools/mesh/','tools/animation/','tools/particles/','tools/music/','tools/monitor/','tools/volume/','tools/shapes/','tools/roofs/','tools/ticks/','tools/waypoints/','tools/plan/','tools/heights/','tools/scheminfo/','tools/slices/','tools/textures/','tools/lint/','tools/json/','tools/palette/','tools/notes/','tools/banner/','tools/pixelart/','tools/patterns/','tools/gradient/','tools/roulette/','tools/snippets/']){
+ for(const tool of ['','tools/coords/','tools/stack/','tools/painter/','tools/blocks/','tools/voxel/','tools/m2b/','tools/replay/','tools/shaders/','tools/mesh/','tools/animation/','tools/particles/','tools/music/','tools/monitor/','tools/volume/','tools/shapes/','tools/roofs/','tools/ticks/','tools/waypoints/','tools/plan/','tools/heights/','tools/scheminfo/','tools/slices/','tools/textures/','tools/lint/','tools/json/','tools/palette/','tools/notes/','tools/banner/','tools/pixelart/','tools/patterns/','tools/gradient/','tools/roulette/','tools/snippets/','tools/simulate/']){
   await page.goto(root+'/'+tool);await page.waitForTimeout(200);
   ok('desktop fits '+(tool||'home'),await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   ok('logos load '+(tool||'home'),await page.locator('.brand img, footer img').evaluateAll(imgs=>imgs.length>0&&imgs.every(i=>i.complete&&i.naturalWidth>0)));
@@ -294,6 +294,15 @@ try{
    await new Promise(r=>setTimeout(r,80));
    return /found/.test(document.querySelector('#warnTag').textContent);
  }));
+ ok('lint flags a loop inside onTick', await page.evaluate(()=>{
+   const nl=String.fromCharCode(10);
+   const code=['onTick(() => {','  for (let i=0;i<4;i++){','    for (let j=0;j<4;j++){ api.setBlock(i,j,0,"Block of Gold"); }','  }','});'].join(nl);
+   return window.codeLint.scan(code).warnings.some(w=>/O\(n squared\)/.test(w.text));
+ }));
+ ok('lint rejects an unknown block name', await page.evaluate(()=>
+   window.codeLint.scan('api.setBlock(0, 0, 0, "Gold Blockk");').warnings.some(w=>/not a block name/.test(w.text))));
+ ok('lint accepts a real block name', await page.evaluate(()=>
+   !window.codeLint.scan('api.setBlock(0, 0, 0, "Block of Gold");').warnings.some(w=>/not a block name/.test(w.text))));
  ok('code lint strips comments', await page.evaluate(()=>{
    const nl=String.fromCharCode(10);
    const out=window.codeLint.stripComments('// note'+nl+'let a = 1; // trailing'+nl);
@@ -351,6 +360,20 @@ try{
  await page.goto(root+'/tools/snippets/');
  ok('snippet vault lists its snippets', (await page.locator('.panel').count())>=8);
  ok('snippet vault copies real api calls', (await page.textContent('#list')).includes('api.playSound'));
+
+ await page.goto(root+'/tools/simulate/');
+ await page.waitForFunction(()=>!!window.loopSim);
+ ok('simulator starts with two players', (await page.locator('#playersBody tr').count())===2);
+ await page.click('#stepBtn');
+ ok('simulator steps one tick', (await page.textContent('#outTick')).trim()==='1');
+ await page.click('#runBtn');
+ ok('simulator runs twenty ticks', (await page.textContent('#outTick')).trim()==='21');
+ ok('simulator records api calls', (await page.locator('#callsBody tr').count())>=3);
+ await page.selectOption('#example','costly');
+ await page.waitForTimeout(150);
+ await page.click('#runBtn');
+ ok('simulator counts a heavy tick', Number((await page.textContent('#outCalls')).replace(/[^0-9]/g,''))>50);
+ ok('simulator logs the running tick', (await page.locator('#log .con-row').count())>10);
  await page.goto(root+'/tools/mesh/');
  await page.waitForFunction(()=>!!window.meshStudio);
  await page.evaluate(()=>{const m=window.meshStudio;m.select(m.scene.nodes.find(n=>n.kind==='part').id);});

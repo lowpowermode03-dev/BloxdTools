@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tick Simulator · BloxdTools</title>
+  <meta name="description" content="Run Bloxd world code in the browser: mock api calls, fake players, stepped ticks, breakpoints and a per-tick call log — without opening a world.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+  <style>
+    .lab .editor {
+      display: block;
+      width: 100%;
+      height: 330px;
+      min-height: 200px;
+      max-height: 52vh;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #0a0f16;
+      color: #d6e2ef;
+      font: 12.5px/1.65 var(--mono);
+      tab-size: 2;
+      resize: vertical;
+    }
+
+    .editor:focus {
+      outline: none;
+      border-color: #3d556d;
+    }
+
+    .lab .panel-head h2 {
+      white-space: nowrap;
+    }
+
+    .lab .panel-head select {
+      width: auto;
+      min-width: 150px;
+      font-size: 12px;
+      padding: 6px 8px;
+    }
+
+    .lab .run-stats {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .con {
+      height: 236px;
+      overflow: auto;
+      padding: 8px 0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #0a0f16;
+      font: 12px/1.7 var(--mono);
+    }
+
+    .con-row {
+      display: flex;
+      gap: 10px;
+      padding: 1px 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .con-row:hover {
+      background: #121a24;
+    }
+
+    .con-t {
+      flex: none;
+      width: 30px;
+      text-align: right;
+      color: #46586c;
+    }
+
+    .con-x {
+      color: #b9c8d8;
+    }
+
+    .con-log .con-x { color: #cfe0ee; }
+    .con-message .con-x { color: #8be8da; }
+    .con-sound .con-x { color: #c9b6f0; }
+    .con-block .con-x { color: #e3c98d; }
+    .con-event .con-x { color: #7f93a8; }
+    .con-warn .con-x { color: #e8bf7a; }
+    .con-error .con-x { color: #ef8a80; font-weight: 600; }
+
+    .con-empty {
+      margin: 0;
+      padding: 6px 12px;
+      color: #63797f;
+      font: 12px var(--mono);
+    }
+
+    .is-out td {
+      color: #5b6c7e;
+      text-decoration: line-through;
+    }
+
+    .tick-list {
+      margin: 8px 0 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font: 12.5px/1.75 var(--sans);
+    }
+
+    .tick-list code {
+      font: 11.5px var(--mono);
+      color: #a9bccd;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span>
+      <span class="crumb">/ Tick Simulator</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../lint/">Code Lint</a>
+      <a href="../snippets/">Snippet Vault</a>
+      <a href="../ticks/">Tick Clock</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#terminal"/></svg><span>CODE / TICK SIMULATOR</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>Tick Simulator</h1>
+        <p class="lab-lede">Paste world code, spawn fake players and walk the tick loop one frame at a time. Every <code>api</code> call gets recorded, so you can see what a tick really does before it runs in a live world.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn" id="restartBtn" type="button">Restart</button>
+      </div>
+    </div>
+
+    <div class="cols wide-left">
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>World code</h2>
+            <span class="spacer"></span>
+            <select id="example" aria-label="Example script">
+              <option value="chime">Join chime</option>
+              <option value="counter">Uptime counter</option>
+              <option value="costly">The costly loop</option>
+            </select>
+            <button class="btn" id="stepBtn" type="button">Step</button>
+            <button class="btn primary" id="runBtn" type="button">Run 20</button>
+          </div>
+          <div class="panel-body">
+            <textarea id="code" class="editor" spellcheck="false" autocomplete="off" aria-label="World code"></textarea>
+            <div class="row" style="margin-top:10px">
+              <label class="field" style="width:118px"><span class="lbl">Players</span>
+                <input id="players" type="number" min="0" max="8" step="1" value="2">
+              </label>
+              <label class="field" style="width:118px"><span class="lbl">Tick (ms)</span>
+                <input id="tickMs" type="number" min="10" max="1000" step="10" value="50">
+              </label>
+              <label class="field" style="width:132px"><span class="lbl">Break at tick</span>
+                <input id="breakAt" type="number" min="0" step="1" value="0" placeholder="off">
+              </label>
+              <button class="btn" id="spawnBtn" type="button">Spawn player</button>
+              <span class="status-line">Ctrl / Cmd + Enter runs 20 ticks.</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Console</h2><span class="spacer"></span><span class="tag" id="logTag">0 lines</span></div>
+          <div class="panel-body">
+            <div id="log" class="con" aria-live="polite"></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-head"><h2>Run state</h2><span class="spacer"></span><span class="tag" id="stateTag">ready</span></div>
+          <div class="panel-body">
+            <div class="stats run-stats">
+              <div class="stat is-brand"><b id="outTick">0</b><span>tick</span></div>
+              <div class="stat"><b id="outTime">0 ms</b><span>sim time</span></div>
+              <div class="stat"><b id="outAlive">0 / 0</b><span>players</span></div>
+              <div class="stat"><b id="outCalls">0</b><span>calls last tick</span></div>
+            </div>
+            <div class="kv" style="margin-top:12px">
+              <div><span class="k">work units last tick</span><span class="v" id="outUnits">0</span></div>
+              <div><span class="k">costliest tick</span><span class="v" id="outWorst">nothing yet</span></div>
+            </div>
+            <p class="note" style="margin-top:10px">Work units are a fixed weight per call (a block write costs more than a log line) - a quick way to compare two versions of the same loop.</p>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Players</h2><span class="spacer"></span><span class="tag">mock</span></div>
+          <div class="panel-body tight">
+            <div class="table-scroll" style="max-height:190px">
+              <table>
+                <thead><tr><th>Name</th><th class="num">Position</th><th class="num">HP</th><th class="num">Msgs</th><th class="num">Sounds</th></tr></thead>
+                <tbody id="playersBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>API calls</h2><span class="spacer"></span><span class="tag">session</span></div>
+          <div class="panel-body tight">
+            <div class="table-scroll" style="max-height:210px">
+              <table>
+                <thead><tr><th>Method</th><th class="num">Count</th><th class="num">Last</th></tr></thead>
+                <tbody id="callsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Mocked</h2><span class="spacer"></span><span class="tag">api</span></div>
+          <div class="panel-body">
+            <p class="note" style="margin-top:0">The simulator answers these calls itself - no world, no network:</p>
+            <ul class="tick-list">
+              <li><code>getPlayerIds()</code>, <code>getPlayerName(id)</code>, <code>getPlayerPosition(id)</code></li>
+              <li><code>sendMessage</code>, <code>log</code>, <code>playSound</code></li>
+              <li><code>setBlock</code>, <code>getBlock</code>, <code>setBlockRect</code></li>
+              <li><code>setPlayerPosition</code>, <code>damagePlayer</code>, <code>healPlayer</code>, <code>kickPlayer</code></li>
+              <li><code>onTick</code>, <code>onPlayerJoin</code>, <code>onPlayerLeave</code>, <code>setTimeout</code>, <code>setInterval</code></li>
+            </ul>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="lab-foot">
+    BloxdTools is an unofficial fan project and is not affiliated with, endorsed by, or
+    sponsored by the Bloxd.io developers. Play at <a href="https://bloxd.io" target="_blank" rel="noopener">bloxd.io</a>.
+  </footer>
+
+  <script type="module" src="app.js"></script>
+  <script type="module" src="../../assets/monitor-check.js"></script>
+</body>
+</html>
