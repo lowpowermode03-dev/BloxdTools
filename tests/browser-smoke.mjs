@@ -47,7 +47,7 @@ try{
  ok('image export preserves dimensions',JSON.stringify(parsed.size)==='[128,1,64]');
  ok('image preview matches exported size',await page.locator('#result').evaluate(c=>Number(c.dataset.blockWidth)===128&&Number(c.dataset.blockHeight)===64));
  ok('image export contains painted blocks',parsed.chunks.some(c=>c.blocks.some(b=>b!==0)));
- for(const tool of ['','tools/coords/','tools/stack/','tools/painter/','tools/blocks/','tools/voxel/','tools/m2b/','tools/replay/','tools/shaders/','tools/mesh/','tools/animation/','tools/particles/','tools/music/','tools/monitor/','tools/volume/','tools/shapes/','tools/roofs/','tools/ticks/','tools/waypoints/','tools/plan/','tools/heights/','tools/scheminfo/','tools/slices/','tools/textures/','tools/lint/','tools/json/','tools/palette/','tools/notes/','tools/banner/','tools/pixelart/','tools/patterns/','tools/gradient/','tools/roulette/','tools/snippets/','tools/simulate/']){
+ for(const tool of ['','tools/coords/','tools/stack/','tools/painter/','tools/blocks/','tools/voxel/','tools/m2b/','tools/replay/','tools/shaders/','tools/mesh/','tools/animation/','tools/particles/','tools/music/','tools/monitor/','tools/volume/','tools/shapes/','tools/roofs/','tools/ticks/','tools/waypoints/','tools/plan/','tools/heights/','tools/scheminfo/','tools/slices/','tools/textures/','tools/lint/','tools/json/','tools/palette/','tools/notes/','tools/banner/','tools/pixelart/','tools/patterns/','tools/gradient/','tools/roulette/','tools/snippets/','tools/simulate/','tools/playground/','tools/reference/']){
   await page.goto(root+'/'+tool);await page.waitForTimeout(200);
   ok('desktop fits '+(tool||'home'),await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   ok('logos load '+(tool||'home'),await page.locator('.brand img, footer img').evaluateAll(imgs=>imgs.length>0&&imgs.every(i=>i.complete&&i.naturalWidth>0)));
@@ -190,6 +190,54 @@ try{
  await page.waitForFunction(()=>document.querySelector('#packName').value==='My Bloxd shader');
  ok('reset returns to vanilla',(await page.locator('#hookList').innerText()).includes('vanilla'));
  // Mesh Studio: block library, adding parts, the 3D handles, keys and the export.
+ await page.goto(root+'/tools/playground/');
+ await page.waitForFunction(()=>!!window.worldCodePlayground);
+ ok('playground ships the full reference', await page.evaluate(()=>{
+   const c=window.worldCodePlayground.counts;
+   return c.api===252 && c.callbacks===84 && c.sounds===443 && c.blocks===1533 && c.items===1532;
+ }));
+ ok('playground reports problems in the built-in example', await page.evaluate(()=>window.worldCodePlayground.analyze('api.setBlockk(0,0,0,"Stone");').issues.some(i=>/not a Bloxd API method/.test(i.message))));
+ ok('playground validates block literals', await page.evaluate(()=>window.worldCodePlayground.analyze('api.setBlock(0,0,0,"Gold Block");').issues.some(i=>/not a Bloxd block name/.test(i.message))));
+ ok('playground strips TypeScript before export', await page.evaluate(()=>{
+   const out=window.worldCodePlayground.compile('const n: number = 1; interface X { a: string }', {target:'es2020'}).code;
+   return out.includes('const n = 1') && !out.includes('interface');
+ }));
+ await page.evaluate(()=>window.worldCodePlayground.setSource('tick = (ms) => {\n  api.playSound(myId, "nope", 1, 1);\n};'));
+ await page.waitForTimeout(250);
+ ok('playground renders the issues it finds', (await page.locator('#issues li').count())>=2);
+ ok('playground marks the script as broken', /error/.test(await page.textContent('#verdict')));
+ await page.evaluate(()=>{const el=document.getElementById('source');const at=el.value.indexOf('api.playSound')+6;el.focus();el.setSelectionRange(at,at);el.dispatchEvent(new Event('click'));});
+ await page.waitForTimeout(250);
+ ok('playground shows docs for the caret method', (await page.textContent('#docKind'))==='api method'
+   && (await page.textContent('#doc')).includes('playSound'));
+ await page.fill('#apiSearch','getPlayerIds');
+ await page.waitForTimeout(150);
+ ok('playground searches the api list', (await page.$$eval('#insertList li b',els=>els.map(e=>e.innerText))).some(t=>t.startsWith('getPlayerIds')));
+ await page.selectOption('#context','block');
+ await page.waitForTimeout(200);
+ ok('code-block context accepts myId', !(await page.textContent('#issues')).includes('myId'));
+ await page.selectOption('#example','hud');
+ await page.waitForTimeout(250);
+ ok('playground examples are clean', /feasible|0|clean/.test(await page.textContent('#verdict')));
+ await page.selectOption('#target','es5');
+ await page.waitForTimeout(200);
+ ok('playground can target ES5', !(await page.textContent('#outCode')).includes('=>'));
+
+ await page.goto(root+'/tools/reference/');
+ await page.waitForFunction(()=>!!window.worldCodeReference);
+ ok('reference lists every method', (await page.locator('.ref-row').count())===252);
+ ok('reference counts its tabs', (await page.textContent('#count')).includes('252'));
+ await page.fill('#q','spawn');
+ await page.waitForTimeout(200);
+ ok('reference filters methods', (await page.textContent('#count')).includes('of 252'));
+ await page.click('#tabs button[data-tab="sounds"]');
+ await page.waitForTimeout(200);
+ ok('reference lists all sounds', (await page.locator('.ref-chip').count())===443);
+ await page.click('#tabs button[data-tab="blocks"]');
+ await page.fill('#q','gold');
+ await page.waitForTimeout(250);
+ ok('reference filters block names', (await page.$$eval('.ref-chip span',els=>els.map(e=>e.innerText))).includes('Block of Gold'));
+
  await page.goto(root+'/tools/mesh/');
  await page.waitForFunction(()=>!!window.meshStudio);
  await page.waitForTimeout(300);
@@ -294,11 +342,17 @@ try{
    await new Promise(r=>setTimeout(r,80));
    return /found/.test(document.querySelector('#warnTag').textContent);
  }));
- ok('lint flags a loop inside onTick', await page.evaluate(()=>{
+ ok('lint flags a loop inside the tick callback', await page.evaluate(()=>{
    const nl=String.fromCharCode(10);
-   const code=['onTick(() => {','  for (let i=0;i<4;i++){','    for (let j=0;j<4;j++){ api.setBlock(i,j,0,"Block of Gold"); }','  }','});'].join(nl);
+   const code=['tick = (ms) => {','  for (let i=0;i<4;i++){','    for (let j=0;j<4;j++){ api.setBlock(i,j,0,"Block of Gold"); }','  }','};'].join(nl);
    return window.codeLint.scan(code).warnings.some(w=>/O\(n squared\)/.test(w.text));
  }));
+ ok('lint rejects a callback Bloxd does not have', await page.evaluate(()=>
+   window.codeLint.scan('onPlayerJion = (playerId) => {};').warnings.some(w=>/not a Bloxd callback/.test(w.text))));
+ ok('lint accepts real sound names', await page.evaluate(()=>
+   !window.codeLint.scan('api.playSound(id, "ZombieGrunt1", 1, 1);').warnings.some(w=>/sound names/.test(w.text))));
+ ok('lint rejects invented sound names', await page.evaluate(()=>
+   window.codeLint.scan('api.playSound(id, "not_a_sound", 1, 1);').warnings.some(w=>/sound names/.test(w.text))));
  ok('lint rejects an unknown block name', await page.evaluate(()=>
    window.codeLint.scan('api.setBlock(0, 0, 0, "Gold Blockk");').warnings.some(w=>/not a block name/.test(w.text))));
  ok('lint accepts a real block name', await page.evaluate(()=>
@@ -374,6 +428,59 @@ try{
  await page.click('#runBtn');
  ok('simulator counts a heavy tick', Number((await page.textContent('#outCalls')).replace(/[^0-9]/g,''))>50);
  ok('simulator logs the running tick', (await page.locator('#log .con-row').count())>10);
+ ok('simulator runs the callbacks the script assigned', await page.evaluate(()=>window.loopSim.sim.stats().callbacks.includes('tick')));
+ ok('simulator refuses api methods Bloxd does not have', await page.evaluate(()=>{
+   const s=window.loopSim.createSim({code:'api.sendPacket(1);'});
+   return s.started===false && s.errors.some(e=>/sendPacket is not a function/.test(e.message));
+ }));
+ await page.goto(root+'/tools/playground/');
+ await page.waitForFunction(()=>!!window.worldCodePlayground);
+ ok('playground ships the full reference', await page.evaluate(()=>{
+   const c=window.worldCodePlayground.counts;
+   return c.api===252 && c.callbacks===84 && c.sounds===443 && c.blocks===1533 && c.items===1532;
+ }));
+ ok('playground reports problems in the built-in example', await page.evaluate(()=>window.worldCodePlayground.analyze('api.setBlockk(0,0,0,"Stone");').issues.some(i=>/not a Bloxd API method/.test(i.message))));
+ ok('playground validates block literals', await page.evaluate(()=>window.worldCodePlayground.analyze('api.setBlock(0,0,0,"Gold Block");').issues.some(i=>/not a Bloxd block name/.test(i.message))));
+ ok('playground strips TypeScript before export', await page.evaluate(()=>{
+   const out=window.worldCodePlayground.compile('const n: number = 1; interface X { a: string }', {target:'es2020'}).code;
+   return out.includes('const n = 1') && !out.includes('interface');
+ }));
+ await page.evaluate(()=>window.worldCodePlayground.setSource('tick = (ms) => {\n  api.playSound(myId, "nope", 1, 1);\n};'));
+ await page.waitForTimeout(250);
+ ok('playground renders the issues it finds', (await page.locator('#issues li').count())>=2);
+ ok('playground marks the script as broken', /error/.test(await page.textContent('#verdict')));
+ await page.evaluate(()=>{const el=document.getElementById('source');const at=el.value.indexOf('api.playSound')+6;el.focus();el.setSelectionRange(at,at);el.dispatchEvent(new Event('click'));});
+ await page.waitForTimeout(250);
+ ok('playground shows docs for the caret method', (await page.textContent('#docKind'))==='api method'
+   && (await page.textContent('#doc')).includes('playSound'));
+ await page.fill('#apiSearch','getPlayerIds');
+ await page.waitForTimeout(150);
+ ok('playground searches the api list', (await page.$$eval('#insertList li b',els=>els.map(e=>e.innerText))).some(t=>t.startsWith('getPlayerIds')));
+ await page.selectOption('#context','block');
+ await page.waitForTimeout(200);
+ ok('code-block context accepts myId', !(await page.textContent('#issues')).includes('myId'));
+ await page.selectOption('#example','hud');
+ await page.waitForTimeout(250);
+ ok('playground examples are clean', /feasible|0|clean/.test(await page.textContent('#verdict')));
+ await page.selectOption('#target','es5');
+ await page.waitForTimeout(200);
+ ok('playground can target ES5', !(await page.textContent('#outCode')).includes('=>'));
+
+ await page.goto(root+'/tools/reference/');
+ await page.waitForFunction(()=>!!window.worldCodeReference);
+ ok('reference lists every method', (await page.locator('.ref-row').count())===252);
+ ok('reference counts its tabs', (await page.textContent('#count')).includes('252'));
+ await page.fill('#q','spawn');
+ await page.waitForTimeout(200);
+ ok('reference filters methods', (await page.textContent('#count')).includes('of 252'));
+ await page.click('#tabs button[data-tab="sounds"]');
+ await page.waitForTimeout(200);
+ ok('reference lists all sounds', (await page.locator('.ref-chip').count())===443);
+ await page.click('#tabs button[data-tab="blocks"]');
+ await page.fill('#q','gold');
+ await page.waitForTimeout(250);
+ ok('reference filters block names', (await page.$$eval('.ref-chip span',els=>els.map(e=>e.innerText))).includes('Block of Gold'));
+
  await page.goto(root+'/tools/mesh/');
  await page.waitForFunction(()=>!!window.meshStudio);
  await page.evaluate(()=>{const m=window.meshStudio;m.select(m.scene.nodes.find(n=>n.kind==='part').id);});
@@ -421,6 +528,54 @@ try{
  ok('play button pauses',(await page.locator('#playBtn').getAttribute('aria-label'))==='Play');
  ok('timeline rows name every part',await page.locator('.tl-row .tl-label').count()>1);
  // The stage chrome: grid toggle, zen mode and the saved-model library.
+ await page.goto(root+'/tools/playground/');
+ await page.waitForFunction(()=>!!window.worldCodePlayground);
+ ok('playground ships the full reference', await page.evaluate(()=>{
+   const c=window.worldCodePlayground.counts;
+   return c.api===252 && c.callbacks===84 && c.sounds===443 && c.blocks===1533 && c.items===1532;
+ }));
+ ok('playground reports problems in the built-in example', await page.evaluate(()=>window.worldCodePlayground.analyze('api.setBlockk(0,0,0,"Stone");').issues.some(i=>/not a Bloxd API method/.test(i.message))));
+ ok('playground validates block literals', await page.evaluate(()=>window.worldCodePlayground.analyze('api.setBlock(0,0,0,"Gold Block");').issues.some(i=>/not a Bloxd block name/.test(i.message))));
+ ok('playground strips TypeScript before export', await page.evaluate(()=>{
+   const out=window.worldCodePlayground.compile('const n: number = 1; interface X { a: string }', {target:'es2020'}).code;
+   return out.includes('const n = 1') && !out.includes('interface');
+ }));
+ await page.evaluate(()=>window.worldCodePlayground.setSource('tick = (ms) => {\n  api.playSound(myId, "nope", 1, 1);\n};'));
+ await page.waitForTimeout(250);
+ ok('playground renders the issues it finds', (await page.locator('#issues li').count())>=2);
+ ok('playground marks the script as broken', /error/.test(await page.textContent('#verdict')));
+ await page.evaluate(()=>{const el=document.getElementById('source');const at=el.value.indexOf('api.playSound')+6;el.focus();el.setSelectionRange(at,at);el.dispatchEvent(new Event('click'));});
+ await page.waitForTimeout(250);
+ ok('playground shows docs for the caret method', (await page.textContent('#docKind'))==='api method'
+   && (await page.textContent('#doc')).includes('playSound'));
+ await page.fill('#apiSearch','getPlayerIds');
+ await page.waitForTimeout(150);
+ ok('playground searches the api list', (await page.$$eval('#insertList li b',els=>els.map(e=>e.innerText))).some(t=>t.startsWith('getPlayerIds')));
+ await page.selectOption('#context','block');
+ await page.waitForTimeout(200);
+ ok('code-block context accepts myId', !(await page.textContent('#issues')).includes('myId'));
+ await page.selectOption('#example','hud');
+ await page.waitForTimeout(250);
+ ok('playground examples are clean', /feasible|0|clean/.test(await page.textContent('#verdict')));
+ await page.selectOption('#target','es5');
+ await page.waitForTimeout(200);
+ ok('playground can target ES5', !(await page.textContent('#outCode')).includes('=>'));
+
+ await page.goto(root+'/tools/reference/');
+ await page.waitForFunction(()=>!!window.worldCodeReference);
+ ok('reference lists every method', (await page.locator('.ref-row').count())===252);
+ ok('reference counts its tabs', (await page.textContent('#count')).includes('252'));
+ await page.fill('#q','spawn');
+ await page.waitForTimeout(200);
+ ok('reference filters methods', (await page.textContent('#count')).includes('of 252'));
+ await page.click('#tabs button[data-tab="sounds"]');
+ await page.waitForTimeout(200);
+ ok('reference lists all sounds', (await page.locator('.ref-chip').count())===443);
+ await page.click('#tabs button[data-tab="blocks"]');
+ await page.fill('#q','gold');
+ await page.waitForTimeout(250);
+ ok('reference filters block names', (await page.$$eval('.ref-chip span',els=>els.map(e=>e.innerText))).includes('Block of Gold'));
+
  await page.goto(root+'/tools/mesh/');
  await page.waitForFunction(()=>!!window.meshStudio);
  ok('the grid can be switched off',await page.evaluate(async()=>{document.querySelector('#gridBtn').click();const off=!window.meshStudio.view.grid;document.querySelector('#gridBtn').click();return off&&window.meshStudio.view.grid;}));

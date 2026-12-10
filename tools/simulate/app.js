@@ -4,33 +4,36 @@ import { $, on, int, clamp, fmt, toast } from '../../assets/lab.js';
 import { createSim } from './runtime.js';
 
 const EXAMPLES = {
-  chime: `onPlayerJoin((playerId) => {
+  chime: `onPlayerJoin = (playerId) => {
   api.sendMessage(playerId, 'Welcome to the server');
   api.playSound(playerId, 'harp_pling', 0.6, 1.25);
-});
+};
 
-onTick(() => {
+tick = (ms) => {
   const players = api.getPlayerIds();
-  api.log('players online:', players.length);
-});`,
-  counter: `let ticks = 0;
-let shown = 0;
+  if (players.length) console.log('players online:', players.length);
+};`,
+  counter: `let shown = 0;
+let uptime = 0;
 
-onTick(() => {
-  ticks += 1;
-  if (ticks - shown >= 20) {
-    shown = ticks;
-    const seconds = Math.round(ticks / 20);
-    for (const id of api.getPlayerIds()) {
-      api.sendMessage(id, 'Uptime ' + seconds + 's');
-    }
+tick = (ms) => {
+  uptime += ms;
+  if (uptime - shown < 1000) return;
+  shown = uptime;
+  const seconds = Math.round(uptime / 1000);
+  for (const id of api.getPlayerIds()) {
+    api.sendMessage(id, 'Uptime ' + seconds + 's');
   }
-});`,
-  costly: `// This is the loop the linter warns about: every tick, every player,
-// every pedestal - three nested loops on a 20 Hz budget.
-onTick(() => {
-  const players = api.getPlayerIds();
-  for (const id of players) {
+};`,
+  costly: `// The shape the linter warns about: every tick, every player, every block
+// of a 6x6 pedestal - three nested loops on a 20 Hz budget.
+let since = 0;
+
+tick = (ms) => {
+  since += ms;
+  if (since < 500) return;
+  since = 0;
+  for (const id of api.getPlayerIds()) {
     for (let x = 0; x < 6; x++) {
       for (let z = 0; z < 6; z++) {
         api.setBlock(x, 0, z, 'Block of Gold');
@@ -38,7 +41,7 @@ onTick(() => {
     }
     api.playSound(id, 'bass', 0.4, 1);
   }
-});`,
+};`,
 };
 
 function init() {

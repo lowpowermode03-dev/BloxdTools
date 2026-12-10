@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>World Code Reference · BloxdTools</title>
+  <meta name="description" content="Every Bloxd world-code api method, callback, sound, particle texture, ingame icon, block name and item name in one searchable page — copied straight from the shipped reference.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+  <link rel="stylesheet" href="reference.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span><span class="crumb">/ World Code Reference</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../playground/">Playground</a>
+      <a href="../snippets/">Snippet Vault</a>
+      <a href="../lint/">Code Lint</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#code"/></svg><span>INSPECT / WORLD CODE REFERENCE</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>World Code Reference</h1>
+        <p class="lab-lede">The whole Bloxd world-code surface in one page: <b id="nApi">252</b> methods with their real parameter names and return types, <b id="nCb">84</b> callbacks, <b id="nSound">443</b> sounds, <b id="nParticle">13</b> particle textures, <b id="nIcon">96</b> ingame icons, <b id="nBlock">1,533</b> block names and <b id="nItem">1,532</b> item names. Search, open a signature, copy it into your script.</p>
+      </div>
+      <div class="lab-aside">
+        <a class="btn" href="../playground/">Open playground</a>
+      </div>
+    </div>
+
+    <section class="panel">
+      <div class="ref-tabs" id="tabs" role="tablist"></div>
+      <div class="ref-search">
+        <input type="search" id="q" placeholder="Filter by name, parameter or description…" autocomplete="off" aria-label="Filter the reference">
+        <span class="ref-count" id="count">252 methods</span>
+        <button class="btn tiny" id="copyAll" type="button">Copy all names</button>
+      </div>
+      <div class="ref-list" id="list"></div>
+      <div class="ref-note" id="note"></div>
+    </section>
+
+    <p class="lab-foot">Source: Bloxdy/code-api (MIT) snapshot — API_REFERENCE, CALLBACKS, SOUNDS_AND_MUSIC, PARTICLES, ICONS, BLOCK_NAMES, ITEM_NAMES. Nothing is fetched at runtime; the data ships with this page.</p>
+  </main>
+
+  <div class="ref-toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module">
+    import {
+      API, CALLBACKS, SOUNDS, PARTICLE_TEXTURES, INGAME_ICONS, signature,
+    } from '../../assets/bloxd-api.js';
+    import { BLOCKS, ITEMS } from '../../assets/bloxd-names.js';
+
+    const $ = (id) => document.getElementById(id);
+    const escapeHtml = (text) => String(text ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+    const byName = (a, b) => a.name.localeCompare(b.name);
+
+    const METHODS = [...API].sort(byName);
+    const CALLBACKS_SORTED = [...CALLBACKS].sort(byName);
+
+    const TABS = [
+      { id: 'methods', label: 'Methods', rows: METHODS, unit: 'methods' },
+      { id: 'callbacks', label: 'Callbacks', rows: CALLBACKS_SORTED, unit: 'callbacks' },
+      { id: 'sounds', label: 'Sounds', names: SOUNDS, unit: 'sounds' },
+      { id: 'particles', label: 'Particles', names: PARTICLE_TEXTURES, unit: 'textures' },
+      { id: 'icons', label: 'Icons', names: INGAME_ICONS, unit: 'icons' },
+      { id: 'blocks', label: 'Blocks', names: BLOCKS, unit: 'block names' },
+      { id: 'items', label: 'Items', names: ITEMS, unit: 'item names' },
+    ];
+
+    const NOTES = {
+      methods: 'Every method is called as <code>api.name(...)</code>. Argument counts here are exact: extra arguments are ignored by the engine but usually mean a copy-paste slipped.',
+      callbacks: 'Callbacks are assigned, not called: <code>onPlayerJoin = (playerId, fromGameReset) =&gt; {}</code>. The <code>tick</code> callback runs 20 times a second and receives the fixed timestep in ms.',
+      sounds: 'Pass any of these to <code>api.playSound</code> or <code>api.broadcastSound</code>. You may also pass a prefix (e.g. <code>"grass"</code>) and the game picks a random matching sound.',
+      particles: 'The <code>texture</code> values accepted by <code>api.playParticleEffect</code>. The effect also needs <code>pos1</code>, <code>pos2</code> and optionally <code>dir1</code>, <code>dir2</code>, <code>minLifeTime</code>, <code>maxLifeTime</code>, <code>manualEmitCount</code>.',
+      icons: 'Ingame icons for <code>CustomTextStyling</code>: <code>api.sendMessage(playerId, [{ icon: "Speed" }, " ..."])</code>. Font Awesome classes such as <code>fa-solid fa-heart</code> also work when no ingame icon fits.',
+      blocks: 'Root block names, exactly as <code>api.setBlock</code> expects them. Variants listed with <code>[0-3]</code>-style suffixes in the source append that suffix to the root name.',
+      items: 'Item names for <code>api.giveItem</code>, <code>api.getInventoryItemAmount</code> and shop entries. Names are case sensitive.',
+    };
+
+    let tab = 'methods';
+    let query = '';
+
+    $('nApi').textContent = METHODS.length;
+    $('nCb').textContent = CALLBACKS_SORTED.length;
+    $('nSound').textContent = SOUNDS.length;
+    $('nParticle').textContent = PARTICLE_TEXTURES.length;
+    $('nIcon').textContent = INGAME_ICONS.length;
+    $('nBlock').textContent = BLOCKS.length.toLocaleString('en-US');
+    $('nItem').textContent = ITEMS.length.toLocaleString('en-US');
+
+    let toastTimer;
+    function toast(message) {
+      const node = $('toast');
+      node.textContent = message;
+      node.classList.add('on');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => node.classList.remove('on'), 1600);
+    }
+
+    /** Clipboard with the execCommand fallback, so it also works in a sandboxed iframe. */
+    async function copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.append(area);
+        area.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch { ok = false; }
+        area.remove();
+        return ok;
+      }
+    }
+
+    async function copy(text, message) {
+      const ok = await copyText(text);
+      toast(ok
+        ? (message || `copied ${text.length > 40 ? `${text.slice(0, 40)}…` : text}`)
+        : 'clipboard is blocked here — select the text to copy it');
+    }
+
+    function renderTabs() {
+      $('tabs').innerHTML = TABS.map((entry) => {
+        const count = entry.rows ? entry.rows.length : entry.names.length;
+        return `<button type="button" role="tab" class="${entry.id === tab ? 'on' : ''}" data-tab="${entry.id}" aria-selected="${entry.id === tab}">${entry.label}<b>${count.toLocaleString('en-US')}</b></button>`;
+      }).join('');
+    }
+
+    function filteredMethods(rows) {
+      const needle = query.trim().toLowerCase();
+      if (!needle) return rows;
+      return rows.filter((row) => {
+        const haystack = [row.name, row.summary, ...(row.params || []).map((param) => `${param.name} ${param.type} ${param.desc}`)].join(' ').toLowerCase();
+        return haystack.includes(needle);
+      });
+    }
+
+    function renderMethods(rows, isCallback) {
+      if (!rows.length) return '<div class="ref-empty">Nothing matches that filter.</div>';
+      return rows.map((row) => {
+        const params = row.params || [];
+        const call = isCallback ? row.name : `api.${row.name}`;
+        const sig = `${row.name}(${params.map((param) => param.name).join(', ')})${row.returns ? ` → ${row.returns.type}` : ''}`;
+        const body = [
+          row.summary ? `<p>${escapeHtml(row.summary)}</p>` : '',
+          params.length
+            ? `<table><thead><tr><th>Parameter</th><th>Type</th><th>Notes</th></tr></thead><tbody>${params.map((param) => `<tr><td><code>${escapeHtml(param.name)}</code></td><td class="type">${escapeHtml(param.type)}</td><td>${escapeHtml(param.desc || '')}</td></tr>`).join('')}</tbody></table>`
+            : '<p class="muted">No parameters.</p>',
+          row.returns ? `<p class="muted" style="margin-top:8px">Returns ${escapeHtml(row.returns.type || 'a value')}${row.returns.desc ? ` — ${escapeHtml(row.returns.desc)}` : ''}</p>` : '',
+          `<div class="ref-actions">
+             <button class="btn tiny" type="button" data-copy="${escapeHtml(isCallback ? `${row.name} = () => {\n  \n};` : `${call}()`)}">Copy ${isCallback ? 'handler' : 'call'}</button>
+             <button class="btn tiny" type="button" data-copy="${escapeHtml(sig)}">Copy signature</button>
+             <a class="btn tiny" href="#${encodeURIComponent(row.name)}">Link</a>
+           </div>`,
+        ].join('');
+        return `<details class="ref-row" id="${escapeHtml(row.name)}">
+          <summary><span class="ref-sig"><em>${escapeHtml(row.name)}</em>(${escapeHtml(params.map((param) => param.name).join(', '))})</span><span class="ref-summary">${escapeHtml(row.summary || '')}</span></summary>
+          <div class="ref-body">${body}</div>
+        </details>`;
+      }).join('');
+    }
+
+    function renderNames(names) {
+      const needle = query.trim().toLowerCase();
+      const rows = needle ? names.filter((name) => name.toLowerCase().includes(needle)) : names;
+      if (!rows.length) return '<div class="ref-empty">Nothing matches that filter.</div>';
+      return `<div class="ref-grid">${rows.map((name) => `<button class="ref-chip" type="button" data-copy="${escapeHtml(name)}" title="Copy ${escapeHtml(name)}"><span>${escapeHtml(name)}</span></button>`).join('')}</div>`;
+    }
+
+    function render() {
+      const entry = TABS.find((candidate) => candidate.id === tab);
+      renderTabs();
+      const isList = Boolean(entry.rows);
+      const body = isList
+        ? renderMethods(filteredMethods(entry.rows), tab === 'callbacks')
+        : renderNames(entry.names);
+      $('list').innerHTML = body;
+      const shown = isList
+        ? filteredMethods(entry.rows).length
+        : (query.trim() ? entry.names.filter((name) => name.toLowerCase().includes(query.trim().toLowerCase())).length : entry.names.length);
+      $('count').textContent = query.trim()
+        ? `${shown.toLocaleString('en-US')} of ${(isList ? entry.rows.length : entry.names.length).toLocaleString('en-US')} ${entry.unit}`
+        : `${(isList ? entry.rows.length : entry.names.length).toLocaleString('en-US')} ${entry.unit}`;
+      $('note').innerHTML = NOTES[tab] || '';
+      $('copyAll').disabled = isList;
+      $('copyAll').style.opacity = isList ? .45 : 1;
+    }
+
+    $('tabs').addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-tab]');
+      if (!button) return;
+      tab = button.dataset.tab;
+      query = '';
+      $('q').value = '';
+      $('q').placeholder = tab === 'methods' || tab === 'callbacks'
+        ? 'Filter by name, parameter or description…'
+        : `Filter ${TABS.find((entry) => entry.id === tab).unit}…`;
+      render();
+    });
+
+    $('q').addEventListener('input', (event) => {
+      query = event.target.value;
+      render();
+    });
+
+    $('list').addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-copy]');
+      if (!button) return;
+      event.preventDefault();
+      copy(button.dataset.copy);
+    });
+
+    $('copyAll').addEventListener('click', () => {
+      const entry = TABS.find((candidate) => candidate.id === tab);
+      if (!entry || !entry.names) return;
+      copy(`const NAMES = ${JSON.stringify(entry.names, null, 0)};`, `copied ${entry.names.length} ${entry.unit} as a JS array`);
+    });
+
+    // deep link: #playSound opens that method (or callback) with the filter set
+    function applyHash() {
+      const name = decodeURIComponent(location.hash.slice(1));
+      if (!name) return;
+      const method = METHODS.find((row) => row.name === name);
+      const callback = CALLBACKS_SORTED.find((row) => row.name === name);
+      if (!method && !callback) return;
+      tab = method ? 'methods' : 'callbacks';
+      query = name;
+      $('q').value = name;
+      render();
+      const row = document.getElementById(name);
+      if (row) {
+        row.open = true;
+        row.scrollIntoView({ block: 'center' });
+      }
+    }
+
+    render();
+    applyHash();
+    window.addEventListener('hashchange', applyHash);
+
+    window.worldCodeReference = { tabs: TABS.map((entry) => entry.id), counts: { methods: METHODS.length, callbacks: CALLBACKS_SORTED.length, sounds: SOUNDS.length, particles: PARTICLE_TEXTURES.length, icons: INGAME_ICONS.length, blocks: BLOCKS.length, items: ITEMS.length } };
+  </script>
+</body>
+</html>

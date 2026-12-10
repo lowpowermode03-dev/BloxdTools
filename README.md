@@ -1,7 +1,7 @@
 # BloxdTools
 
 **BloxdTools** is a free, browser-based toolbox for [Bloxd.io](https://bloxd.io) creators —
-a suite of 35 tools that each run entirely in your browser: a **Schematic Converter**
+a suite of 37 tools that each run entirely in your browser: a **Schematic Converter**
 (Minecraft ⇄ Bloxd), a **Bloxd Replay Extractor**, a **Map Painter** and a **Block
 Explorer**, coordinate and material calculators, an **Image → Schematic** converter,
 a **3D Voxel Studio**, a no-code **Shader Studio**, studios for **meshes, animation,
@@ -204,15 +204,34 @@ terrain and exports the heightmap as PNG or JSON; Waypoints stores labelled coor
 with a live distance readout; and Tick Clock converts between ticks, milliseconds and
 seconds (20 ticks = 1 s).
 
-### Code labs — `tools/{simulate,lint,snippets}/`
+### Code labs — `tools/{playground,reference,simulate,lint,snippets}/`
 
-**Tick Simulator** runs world code against a mock `api`: it steps the 20 Hz loop
-by hand, fires `setTimeout`/`setInterval` on a simulated clock, spawns fake players
-so `onPlayerJoin` fires, honours breakpoints and records every api call per tick
-with a fixed work weight. **Code Lint** reads the script with a small tokenizer and
-flags loops nested inside `onTick`, `getPlayerIds()` called inside a loop, sound
-names that are not one of the eight note sounds, and `setBlock` strings that are not
-in the game's 2,000-name block table. **Snippet Vault** holds eight working fragments.
+The code labs all read the same shipped reference (`assets/bloxd-api.js`): 252
+`api` methods with their documented parameter names and return types, 84 callbacks,
+443 sounds, 13 particle textures, 121 particle presets, 96 ingame icons, plus
+`assets/bloxd-names.js` with 1,533 block names and 1,532 item names.
+
+**World Code Playground** is the editor: it highlights the script, checks every
+`api.*` call against the real method list, counts arguments, verifies sound, item,
+block and particle-texture literals, flags callback names that are not Bloxd
+callbacks and identifiers a callback never supplied, shows the real signature and
+parameter docs under the caret, and strips TypeScript (annotations, interfaces,
+generics, `as`) to plain JavaScript with an optional ES5 pass. **World Code
+Reference** browses all of that data — signatures, params, sounds, textures, icons,
+blocks and items — with search and copy. **Tick Simulator** runs world code against
+a mock `api` built from the same 252 methods: it allows only real call names, models
+players, blocks, inventories, effects and sounds, fires the callbacks the script
+assigned (`tick = (ms) => {}`, never `onTick(fn)`), drives `setTimeout` on a virtual
+clock, honours breakpoints and records every call per tick with a fixed work weight.
+The reference data is generated, not typed by hand: `python3 scripts/gen-bloxd-api.py <code-api checkout>`
+rewrites both files from the upstream markdown, and the test suite fails if the counts drift
+(252 methods, 84 callbacks, 443 sounds, 1,533 block names, 1,532 item names).
+
+**Code Lint** reads the script with a small tokenizer and flags loops nested inside
+`tick`, `getPlayerIds()` called inside a loop, sound names that are not in the
+443-name list, unknown callback assignments, and `setBlock` strings that are not in
+the game's block table. **Snippet Vault** holds eight working fragments, each
+checked against the same analyser before it ships.
 
 ### Inspector labs — `tools/{scheminfo,slices,textures,palette,notes,json}/`
 

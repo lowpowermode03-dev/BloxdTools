@@ -656,46 +656,155 @@ console.log('\n[10] Schematic helpers');
   check('slicer leaves higher layers empty', empty.count === 0);
 }
 
-console.log('\n[11] Tick simulator');
+console.log('\n[11] Tick simulator (real api names only)');
 {
-  const { createSim, SOUNDS } = await import('../tools/simulate/runtime.js');
-  check('simulator knows the eight note sounds', SOUNDS.length === 8 && SOUNDS.includes('harp_pling'));
+  const { createSim, SOUNDS, EVENTS } = await import('../tools/simulate/runtime.js');
+  check('simulator ships the full sound list', SOUNDS.length === 443 && SOUNDS.includes('harp_pling'));
+  check('simulator exposes all 84 callbacks', EVENTS.length === 84 && EVENTS.includes('onPlayerJoin'));
 
   const sim = createSim({
     tickMs: 50,
     code: [
       'let n = 0;',
-      'onPlayerJoin((id) => api.sendMessage(id, "welcome"));',
-      'onTick(() => { n += 1; api.log("tick", n); });',
+      'onPlayerJoin = (id) => api.sendMessage(id, "welcome");',
+      'tick = (ms) => { n += ms; api.getPlayerIds(); console.log("tick", n); };',
     ].join('\n'),
   });
-  check('simulator compiles the script', sim.started === true);
+  check('callbacks are assigned, not registered', sim.started === true && sim.stats().callbacks.includes('tick'));
   sim.spawn('Ana');
-  check('spawn fires onPlayerJoin', sim.log.some((row) => row.kind === 'message' && row.text.includes('welcome')));
+  check('spawn fires onPlayerJoin', sim.log.some((row) => row.kind === 'message' && row.text === 'Ana: welcome'));
   sim.step();
   sim.step();
   check('step advances one tick at a time', sim.tick === 2 && sim.time === 100);
-  check('tick handler runs each step', sim.log.filter((row) => row.kind === 'log').length === 2);
+  check('tick receives the timestep in ms', sim.log.some((row) => row.kind === 'log' && row.text === 'tick 50'));
   check('api calls are counted', sim.stats().totalCalls >= 3);
 
-  const timerSim = createSim({
-    tickMs: 100,
-    code: 'setTimeout(() => api.log("late"), 300);',
-  });
+  const timerSim = createSim({ tickMs: 100, code: 'setTimeout(() => console.log("late"), 300);' });
   timerSim.run(4);
   check('timers fire on the simulated clock', timerSim.log.some((row) => row.text === 'late' && row.tick === 3));
 
-  const breakSim = createSim({ code: 'onTick(() => { api.log("x"); });' });
+  const breakSim = createSim({ code: 'tick = (ms) => { console.log("x"); };' });
   breakSim.breakAt.add(3);
   const stopped = breakSim.run(10);
   check('breakpoint stops the run before the tick', stopped.stopped === 'breakpoint' && breakSim.tick === 2);
 
-  const badSim = createSim({ code: 'onTick(() => { missing(); });' });
+  const badSim = createSim({ code: 'tick = (ms) => { missingFunction(); };' });
   badSim.step();
   check('errors are captured with a line number', badSim.errors.length === 1 && badSim.errors[0].line >= 1);
 
-  const syntaxSim = createSim({ code: 'onTick(() => { ' });
+  const syntaxSim = createSim({ code: 'tick = (ms) => { ' });
   check('a syntax error leaves the sim unstarted', syntaxSim.started === false && syntaxSim.errors.length === 1);
+
+  const invented = createSim({ code: 'api.sendPacket(1);' });
+  check('an invented api method fails like it would in game', invented.started === false
+    && invented.errors.some((e) => /sendPacket is not a function/.test(e.message)));
+
+  const literalSim = createSim({ code: 'api.setBlock(0, 0, 0, "Gold Block");' });
+  literalSim.step();
+  check('a wrong block name is reported and not placed', literalSim.log.some((row) => row.kind === 'warn' && /not a block name/.test(row.text))
+    && literalSim.blocks.size === 0);
+
+  const soundSim = createSim({ code: 'api.broadcastSound("nope", 1, 1);' });
+  soundSim.step();
+  check('a wrong sound name is reported', soundSim.log.some((row) => row.kind === 'warn' && /not a sound name/.test(row.text)));
+
+  const rectSim = createSim({ code: 'api.setBlockRect([0, 0, 0], [1, 0, 1], "Stone");' });
+  rectSim.step();
+  check('setBlockRect takes two positions, not six numbers', rectSim.blocks.size === 4);
+}
+
+console.log('\n[12] World code reference data');
+{
+  const { API, CALLBACKS, API_BY_NAME, CALLBACK_NAMES, SOUNDS, PARTICLE_TEXTURES, PARTICLE_PRESETS, INGAME_ICONS } =
+    await import('../assets/bloxd-api.js');
+  const { BLOCKS, ITEMS, BLOCK_SET, ITEM_SET } = await import('../assets/bloxd-names.js');
+  check('252 api methods ship', API.length === 252);
+  check('every method has params documented', API.every((method) => Array.isArray(method.params)));
+  check('method names are unique', new Set(API.map((m) => m.name)).size === API.length);
+  check('the methods tools rely on exist', ['playSound', 'setBlock', 'getPlayerIds', 'getPosition', 'playParticleEffect',
+    'attemptCreateMeshEntity', 'raycastForBlock'].every(( name) => API_BY_NAME.has(name)));
+  check('84 callbacks ship', CALLBACKS.length === 84 && CALLBACK_NAMES.has('tick') && CALLBACK_NAMES.has('onPlayerJoin'));
+  check('tick is documented as the 20 Hz timestep', /20 times per second/.test(API_BY_NAME.size && CALLBACKS.find((c) => c.name === 'tick').summary));
+  check('playSound keeps its five parameter names', API_BY_NAME.get('playSound').params.map((p) => p.name).join(',')
+    === 'playerId,soundName,volume,rate,posSettings');
+  check('443 sounds, 13 textures, 121 presets, 96 icons', SOUNDS.length === 443 && PARTICLE_TEXTURES.length === 13
+    && PARTICLE_PRESETS.length === 121 && INGAME_ICONS.length === 96);
+  check('1,533 block names and 1,532 item names', BLOCKS.length === 1533 && ITEMS.length === 1532);
+  check('block and item lookups agree with the lists', BLOCK_SET.has('Block of Gold') && !BLOCK_SET.has('Gold Block')
+    && ITEM_SET.has('Gold Coin') && !ITEM_SET.has('Gold coin'));
+}
+
+console.log('\n[13] Playground: type stripping, checks, snippets');
+{
+  const { stripTypes, compile } = await import('../tools/playground/transpile.js');
+  const ts = [
+    'interface Point { x: number; y: number }',
+    'type Id = string;',
+    'const origin: Point = { x: 0, y: 0 };',
+    'function greet(playerId: Id, loud?: boolean): string { return loud ? "HI" : "hi"; }',
+    'const add = (a: number, b: number): number => a + b;',
+    'const casted = origin as Point;',
+  ].join('\n');
+  const stripped = stripTypes(ts).code;
+  check('interfaces and aliases are removed', !/interface|type Id/.test(stripped));
+  check('annotations are removed', !/: number|: string|: Point/.test(stripped));
+  check('optional markers are removed', /greet\(playerId, loud\)/.test(stripped));
+  check('object literals survive untouched', /\{ x: 0, y: 0 \}/.test(stripped));
+  check('arrows survive the type strip', /\(a, b\) => a \+ b/.test(stripped));
+  let ran = '';
+  // eslint-disable-next-line no-new-func
+  const runnable = new Function('out', `${stripped}\nout.push(greet("a", true), add(1, 2), casted.x);`);
+  const out = [];
+  runnable(out);
+  ran = out.join(',');
+  check('stripped code still runs', ran === 'HI,3,0', ran);
+
+  const es5 = compile('const f = (a, b) => a + b; let name = `x${a}`;', { target: 'es5' }).code;
+  check('es5 pass lowers arrows and template strings', !es5.includes('=>') && es5.includes('function'));
+
+  const budget = compile('// ' + 'x'.repeat(16050), { target: 'es2020' });
+  check('the 16,000 character budget is measured', budget.overBudget === true && budget.chars > 16000);
+
+  const { analyze } = await import('../tools/playground/analyze.js');
+  const bad = analyze([
+    'tick = (ms) => {',
+    '  api.setBlockk(0, 0, 0, "Block of Gold");',
+    '  api.playSound(myId, "nope", 1, 1);',
+    '  api.giveItem(myId, "Gold coin", 1);',
+    '  api.playParticleEffect({ texture: "sparkle", pos1: [0, 0, 0] });',
+    '};',
+    'onPlayerJion = (playerId) => { api.sendMessage(playerId, "hi", {}, 1); };',
+  ].join('\n'));
+  const errors = bad.issues.filter((issue) => issue.severity === 'error').map((issue) => issue.message).join(' | ');
+  check('an invented api method is an error', /setBlockk is not a Bloxd API method/.test(errors));
+  check('a wrong sound name is an error', /"nope" is not a Bloxd sound name/.test(errors));
+  check('a wrong item name is an error', /"Gold coin" is not a Bloxd item name/.test(errors));
+  check('a wrong particle texture is an error', /"sparkle" is not a particle texture/.test(errors));
+  check('an invented callback is an error', /onPlayerJion is not a Bloxd callback/.test(errors));
+  check('too many arguments is an error', /takes 3 arguments, got 4/.test(errors));
+  check('myId is warned about in world code', bad.issues.some((issue) => issue.severity === 'warn' && /myId/.test(issue.message)));
+  check('myId is accepted inside a code block', analyze('api.playSound(myId, "bd", 1, 1);', { context: 'block' }).issues.length === 0);
+
+  const clean = analyze('onPlayerJoin = (playerId) => {\n  api.sendMessage(playerId, "hi");\n};');
+  check('a clean script has no issues', clean.issues.length === 0, JSON.stringify(clean.issues));
+
+  const { SNIPPETS } = await import('../tools/snippets/snippets.js');
+  let snippetIssues = [];
+  for (const snippet of SNIPPETS) {
+    const values = Object.fromEntries(snippet.fields.map((field) => [field.key, field.value]));
+    snippetIssues = snippetIssues.concat(analyze(snippet.code(values)).issues.map((issue) => `${snippet.id}: ${issue.message}`));
+  }
+  check('all 8 snippets pass the analyser', SNIPPETS.length === 8 && snippetIssues.length === 0, snippetIssues.join(' | '));
+  check('no snippet registers a callback like a function', SNIPPETS.every((snippet) => !/\bonPlayerJoin\(/.test(snippet.code({}))));
+
+  const { generateCode, PRESETS } = await import('../tools/particles/particles.js');
+  const particleCode = generateCode(PRESETS[0].build(), { target: 'world' }).code;
+  check('particle code passes the analyser', analyze(particleCode).issues.length === 0);
+  const { PARTICLE_TEXTURES } = await import('../assets/bloxd-api.js');
+  const usedTextures = [...particleCode.matchAll(/texture: "([^"]+)"/g)].map((match) => match[1]);
+  check('particle textures come from the documented list',
+    usedTextures.length > 0 && usedTextures.every((name) => PARTICLE_TEXTURES.includes(name)),
+    usedTextures.join(','));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

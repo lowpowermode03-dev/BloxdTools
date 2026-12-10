@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>World Code Playground · BloxdTools</title>
+  <meta name="description" content="Write Bloxd world code against the real 252-method API: live checks for unknown methods, callbacks, sounds, items and blocks, docs on the caret, and a TypeScript type-stripper with the 16,000 character budget.">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <link rel="stylesheet" href="../../assets/polish.css">
+  <link rel="stylesheet" href="../../assets/workspace.css">
+  <link rel="stylesheet" href="../../assets/lab.css">
+  <link rel="stylesheet" href="playground.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">
+      <img src="../../assets/logo.svg" alt="" width="26" height="26">
+      <span>BloxdTools</span><span class="crumb">/ World Code Playground</span>
+    </a>
+    <nav>
+      <a href="../../">All tools</a>
+      <a href="../snippets/">Snippet Vault</a>
+      <a href="../lint/">Code Lint</a>
+      <a href="../simulate/">Tick Simulator</a>
+    </nav>
+  </header>
+
+  <main class="lab">
+    <div class="tool-ident"><svg aria-hidden="true"><use href="../../assets/icons.svg#terminal"/></svg><span>INSPECT / WORLD CODE PLAYGROUND</span></div>
+    <div class="lab-head">
+      <div>
+        <h1>World Code Playground</h1>
+        <p class="lab-lede">Every check here runs against the shipped Bloxd reference: <b id="apiCount">252</b> <code>api</code> methods, <b id="cbCount">84</b> callbacks, <b id="soundCount">443</b> sounds, <b id="blockCount">1,533</b> block names and <b id="itemCount">1,532</b> item names. Write, get told what Bloxd will reject, strip the types, and keep the script inside the code-block budget.</p>
+      </div>
+      <div class="lab-aside">
+        <button class="btn" id="copyBtn" type="button">Copy JS</button>
+        <button class="btn primary" id="downloadBtn" type="button">Download .js</button>
+      </div>
+    </div>
+
+    <div class="pg-grid">
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Script</h2>
+            <span class="spacer"></span>
+            <span class="tag" id="verdict">empty</span>
+            <select id="example" aria-label="Example script" style="width:auto">
+              <option value="greet">Join greeting</option>
+              <option value="hud">Tick HUD</option>
+              <option value="command">Command: heal</option>
+              <option value="floor">Build a floor</option>
+              <option value="blank">Blank script</option>
+            </select>
+          </div>
+          <div class="pg-editor" id="editor">
+            <div class="pg-gutter" id="gutter"><div id="gutterInner"></div></div>
+            <div class="pg-pane">
+              <pre class="pg-highlight" id="highlight" aria-hidden="true"></pre>
+              <textarea id="source" spellcheck="false" wrap="off" aria-label="World code"></textarea>
+            </div>
+          </div>
+          <div class="pg-usage">
+            <span id="charCount">0 / 16,000 chars</span>
+            <span id="lineCount">0 / 500 lines</span>
+            <div class="pg-meter" id="meterWrap"><i id="meter"></i></div>
+            <span id="tickNote">20 ticks/s</span>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Checks</h2><span class="spacer"></span>
+            <select id="context" aria-label="Where the script runs" style="width:auto" title="Code blocks get myId and thisPos from the game; world code does not">
+              <option value="world">World code</option>
+              <option value="block">Code block / board</option>
+            </select>
+            <span class="tag" id="checkTag">0 problems</span>
+          </div>
+          <ul class="pg-issues" id="issues"></ul>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Typed source → Bloxd JS</h2><span class="spacer"></span>
+            <label class="chip" title="Remove TypeScript syntax before exporting"><input type="checkbox" id="tsToggle" checked> TypeScript</label>
+            <select id="target" aria-label="Output target" style="width:auto">
+              <option value="es2020">ES2020</option>
+              <option value="es5">ES5 subset</option>
+            </select>
+          </div>
+          <ul class="pg-notes" id="notes"></ul>
+          <pre class="pg-out" id="outCode"></pre>
+        </section>
+      </div>
+
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-head"><h2>Docs on the caret</h2><span class="spacer"></span><span class="tag" id="docKind">move the caret</span></div>
+          <div class="pg-doc" id="doc">
+            <p class="pg-empty">Put the caret on <code>api.something</code> or on a callback name like <code>onPlayerJoin</code> to read its real signature, parameters and return value. Nothing is fetched: the whole reference ships with the page.</p>
+          </div>
+          <div class="pg-search">
+            <input type="search" id="apiSearch" placeholder="Search 252 api methods…" autocomplete="off" aria-label="Search api methods">
+          </div>
+          <ul class="pg-insert" id="insertList"></ul>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>What Bloxd checks cannot see</h2></div>
+          <div class="pg-doc">
+            <p>These static checks catch names, argument counts and literal values. They cannot tell you what happens at runtime — whether a chunk is loaded, who is online, or whether a mob has room to spawn. Use the <a href="../simulate/">Tick Simulator</a> for the control flow and the <a href="../lint/">Code Lint</a> for the paste budget.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <p class="lab-foot">Reference data: Bloxdy/code-api (MIT) snapshot — API_REFERENCE, CALLBACKS, SOUNDS_AND_MUSIC, PARTICLES, ICONS, BLOCK_NAMES, ITEM_NAMES. Blocks are root names; meta variants append their bracket suffix.</p>
+  </main>
+
+  <div class="lab-toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module">
+    import {
+      API, API_BY_NAME, CALLBACK_NAMES, SOUNDS, PARTICLE_TEXTURES, INGAME_ICONS, signature,
+    } from '../../assets/bloxd-api.js';
+    import { BLOCKS, ITEMS } from '../../assets/bloxd-names.js';
+    import { analyze, describeAt } from './analyze.js';
+    import { compile, tokenize } from './transpile.js';
+
+    const $ = (id) => document.getElementById(id);
+    const source = $('source');
+    const highlight = $('highlight');
+    const gutterInner = $('gutterInner');
+    const LINE = 19.2;
+
+    document.getElementById('apiCount').textContent = API.length;
+    document.getElementById('cbCount').textContent = CALLBACK_NAMES.size;
+    document.getElementById('soundCount').textContent = SOUNDS.length;
+    document.getElementById('blockCount').textContent = BLOCKS.length.toLocaleString('en-US');
+    document.getElementById('itemCount').textContent = ITEMS.length.toLocaleString('en-US');
+
+    const EXAMPLES = {
+      greet: `// Greet everyone who joins and hand out the starter kit.
+interface KitEntry { itemName: string; amount: number }
+
+const SPAWN: number[] = [0, 40, 0];
+const KIT: KitEntry[] = [
+  { itemName: 'Wood Sword', amount: 1 },
+  { itemName: 'Wood Pickaxe', amount: 1 },
+  { itemName: 'Gold Coin', amount: 50 },
+];
+
+onPlayerJoin = (playerId: string, fromGameReset: boolean): void => {
+  api.sendMessage(playerId, [{ icon: 'fa-solid fa-heart' }, ' welcome!']);
+  api.playSound(playerId, 'harp_pling', 0.8, 1);
+
+  for (const entry of KIT) {
+    api.giveItem(playerId, entry.itemName, entry.amount);
+  }
+
+  if (!fromGameReset) {
+    api.setPosition(playerId, SPAWN[0], SPAWN[1], SPAWN[2]);
+  }
+};
+`,
+      hud: `// A height readout that refreshes once a second.
+let sinceLast = 0;
+
+tick = (ms: number): void => {
+  sinceLast += ms;
+  if (sinceLast < 1000) return;
+  sinceLast = 0;
+
+  for (const playerId of api.getPlayerIds()) {
+    const pos: number[] = api.getPosition(playerId);
+    const height: number = Math.round(pos[1]);
+    api.queueMiddleTextUpper(playerId, \`Y \${height}\`, 1);
+  }
+};
+`,
+      command: `// /heal costs 3 Gold Coin and gives back a burst of speed.
+const HEAL_COST = 3;
+
+playerCommand = (playerId: string, command: string): void => {
+  const words: string[] = command.trim().split(' ');
+  if (words[0].toLowerCase() !== 'heal') return;
+
+  if (api.getInventoryItemAmount(playerId, 'Gold Coin') < HEAL_COST) {
+    api.sendMessage(playerId, \`You need \${HEAL_COST} Gold Coin to heal.\`);
+    return;
+  }
+
+  api.giveItem(playerId, 'Gold Coin', -HEAL_COST);
+  api.applyEffect(playerId, 'Speed', 5);
+  api.playSound(playerId, 'sonarBeep', 0.7, 1.2);
+};
+`,
+      floor: `// A 9x9 Maple floor, built the moment somebody joins.
+const FLOOR_Y = 40;
+const FLOOR_BLOCK = 'Maple Wood Planks';
+
+onPlayerJoin = (playerId: string): void => {
+  for (let x = -4; x <= 4; x += 1) {
+    for (let z = -4; z <= 4; z += 1) {
+      api.setBlock(x, FLOOR_Y, z, FLOOR_BLOCK);
+    }
+  }
+  api.sendMessage(playerId, 'the floor is ready');
+};
+`,
+      blank: '',
+    };
+
+    const KEYWORDS = new Set(['const', 'let', 'var', 'function', 'return', 'if', 'else', 'for',
+      'while', 'do', 'break', 'continue', 'new', 'typeof', 'instanceof', 'class', 'extends',
+      'import', 'export', 'default', 'await', 'async', 'try', 'catch', 'finally', 'throw',
+      'switch', 'case', 'in', 'of', 'delete', 'void', 'interface', 'type', 'enum', 'as']);
+
+    const escapeHtml = (text) => text.replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
+    const significantFrom = (tokens, index, step) => {
+      let j = index + step;
+      while (j >= 0 && j < tokens.length && (tokens[j].type === 'ws' || tokens[j].type === 'comment')) j += step;
+      return j;
+    };
+
+    function paint(text) {
+      const tokens = tokenize(text);
+      let html = '';
+      for (let i = 0; i < tokens.length; i += 1) {
+        const token = tokens[i];
+        const value = escapeHtml(token.value);
+        if (token.type === 'ws') { html += value; continue; }
+        if (token.type === 'comment') { html += `<span class="tok-comment">${value}</span>`; continue; }
+        if (token.type === 'string' || token.type === 'template') { html += `<span class="tok-string">${value}</span>`; continue; }
+        if (token.type === 'number') { html += `<span class="tok-number">${value}</span>`; continue; }
+        if (token.type === 'id') {
+          const prev = tokens[significantFrom(tokens, i, -1)];
+          const prevPrev = tokens[significantFrom(tokens, significantFrom(tokens, i, -1), -1)];
+          const isMember = prev && prev.value === '.' && prevPrev && prevPrev.value === 'api';
+          if (KEYWORDS.has(token.value)) html += `<span class="tok-keyword">${value}</span>`;
+          else if (token.value === 'api') html += '<span class="tok-api">api</span>';
+          else if (isMember) {
+            const known = API_BY_NAME.has(token.value);
+            html += `<span class="${known ? 'tok-method' : 'tok-bad'}">${value}</span>`;
+          } else if (CALLBACK_NAMES.has(token.value)) html += `<span class="tok-callback">${value}</span>`;
+          else html += value;
+          continue;
+        }
+        html += value;
+      }
+      return html;
+    }
+
+    function syncScroll() {
+      highlight.scrollTop = source.scrollTop;
+      highlight.scrollLeft = source.scrollLeft;
+      gutterInner.style.transform = `translateY(${-source.scrollTop}px)`;
+    }
+
+    function paintGutter() {
+      const lines = source.value.split('\n').length;
+      const caretLine = source.value.slice(0, source.selectionStart).split('\n').length;
+      let html = '';
+      for (let n = 1; n <= lines; n += 1) html += `<span class="${n === caretLine ? 'on' : ''}">${n}</span>`;
+      gutterInner.innerHTML = html;
+    }
+
+    let toastTimer;
+    function toast(message) {
+      const node = $('toast');
+      node.textContent = message;
+      node.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => node.classList.remove('show'), 1800);
+    }
+
+    /** Clipboard with the execCommand fallback, so it also works in a sandboxed iframe. */
+    async function copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.append(area);
+        area.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch { ok = false; }
+        area.remove();
+        return ok;
+      }
+    }
+
+    // ------------------------------------------------------------ docs card
+    function renderDoc(doc) {
+      const host = $('doc');
+      const kindTag = $('docKind');
+      if (!doc) {
+        kindTag.textContent = 'move the caret';
+        host.innerHTML = '<p class="pg-empty">Put the caret on <code>api.something</code> or on a callback name like <code>onPlayerJoin</code> to read its real signature, parameters and return value. Nothing is fetched: the whole reference ships with the page.</p>';
+        return;
+      }
+      if (doc.kind === 'unknown') {
+        kindTag.textContent = 'unknown';
+        host.innerHTML = `<h3>api.${escapeHtml(doc.name)}</h3><p>No method by that name in the reference. Use the search below to find the real one.</p>`;
+        return;
+      }
+      kindTag.textContent = doc.kind === 'callback' ? 'callback' : 'api method';
+      const title = doc.kind === 'callback' ? doc.name : `api.${doc.name}`;
+      const sig = `${doc.name}(${doc.params.map((param) => param.name).join(', ')})${doc.returns ? ` → ${doc.returns.type}` : ''}`;
+      let html = `<h3>${escapeHtml(title)}</h3><div class="pg-sig">${escapeHtml(sig)}</div>`;
+      if (doc.summary) html += `<p>${escapeHtml(doc.summary)}</p>`;
+      if (doc.params.length) {
+        html += '<table><thead><tr><th>Parameter</th><th>Type</th><th>Notes</th></tr></thead><tbody>';
+        for (const param of doc.params) {
+          html += `<tr><td><code>${escapeHtml(param.name)}</code></td><td class="type">${escapeHtml(param.type)}</td><td>${escapeHtml(param.desc || '')}</td></tr>`;
+        }
+        html += '</tbody></table>';
+      } else if (doc.kind === 'api') {
+        html += '<p class="muted">No parameters.</p>';
+      }
+      if (doc.returns) {
+        html += `<p class="muted" style="margin-top:10px">Returns ${escapeHtml(doc.returns.type || 'a value')}${doc.returns.desc ? ` — ${escapeHtml(doc.returns.desc)}` : ''}</p>`;
+      }
+      host.innerHTML = html;
+    }
+
+    function updateDocs() {
+      const doc = describeAt(source.value, source.selectionStart);
+      renderDoc(doc);
+      paintGutter();
+    }
+
+    // ------------------------------------------------------------ checks
+    function renderIssues(result) {
+      const list = $('issues');
+      const { issues, stats } = result;
+      if (!issues.length) {
+        list.innerHTML = '<li style="cursor:default"><span class="pg-sev info">ok</span><b>No name, argument or literal problems found.</b><small>Runtime behaviour is still unknown: chunks, players and entity limits only exist in game.</small></li>';
+      } else {
+        list.innerHTML = issues.map((issue) => `
+          <li data-offset="${issue.offset}">
+            <span class="pg-sev ${issue.severity}">${issue.severity}</span>
+            <b>${escapeHtml(issue.message)}</b>
+            <span class="pg-line">line ${issue.line}, col ${issue.col}${issue.hint ? ` · ${escapeHtml(issue.hint)}` : ''}</span>
+          </li>`).join('');
+      }
+      const problems = stats.errors + stats.warnings;
+      $('checkTag').textContent = problems === 0 ? `${stats.apiCalls} api calls clean` : `${problems} problem${problems === 1 ? '' : 's'}`;
+      const verdict = $('verdict');
+      if (!source.value.trim()) {
+        verdict.textContent = 'empty';
+        verdict.className = 'tag';
+      } else if (stats.errors) {
+        verdict.textContent = `${stats.errors} error${stats.errors === 1 ? '' : 's'}`;
+        verdict.className = 'tag';
+        verdict.style.color = '#ff9a8f';
+      } else if (stats.warnings) {
+        verdict.textContent = `${stats.warnings} warning${stats.warnings === 1 ? '' : 's'}`;
+        verdict.className = 'tag';
+        verdict.style.color = '#ffcf70';
+      } else {
+        verdict.textContent = 'feasible';
+        verdict.className = 'tag';
+        verdict.style.color = 'var(--brand)';
+      }
+    }
+
+    function renderOutput() {
+      const result = compile(source.value, {
+        target: $('target').value,
+        typescript: $('tsToggle').checked,
+      });
+      $('outCode').textContent = result.code || '// nothing to compile yet';
+      const notes = [];
+      if (result.changes) notes.push(`${result.changes} type tokens removed`);
+      for (const note of result.notes) if (!notes.includes(note)) notes.push(note);
+      if (result.overBudget) notes.push('over the code-block budget — trim before pasting');
+      $('notes').innerHTML = notes.length
+        ? notes.map((note) => `<li>${escapeHtml(note)}</li>`).join('')
+        : '<li>Nothing to strip: this is already plain JavaScript.</li>';
+
+      const chars = result.chars;
+      const lines = result.lines;
+      $('charCount').textContent = `${chars.toLocaleString('en-US')} / 16,000 chars`;
+      $('lineCount').textContent = `${lines.toLocaleString('en-US')} / 500 lines`;
+      const pct = Math.min(100, Math.round((chars / 16000) * 100));
+      $('meter').style.width = `${pct}%`;
+      $('meterWrap').classList.toggle('over', chars > 16000 || lines > 500);
+      const charsOver = chars - 16000;
+      const linesOver = lines - 500;
+      if (charsOver > 0 && linesOver > 0) $('tickNote').textContent = `${charsOver.toLocaleString('en-US')} chars and ${linesOver} lines over`;
+      else if (charsOver > 0) $('tickNote').textContent = `${charsOver.toLocaleString('en-US')} chars over the budget`;
+      else if (linesOver > 0) $('tickNote').textContent = `${linesOver} lines over the budget`;
+      else $('tickNote').textContent = `${pct}% of the budget`;
+      return result;
+    }
+
+    let pending;
+    function run() {
+      highlight.innerHTML = paint(source.value) + '\n';
+      syncScroll();
+      paintGutter();
+      const result = analyze(source.value, { context: $('context').value });
+      renderIssues(result);
+      renderOutput();
+    }
+
+    function schedule(delay = 140) {
+      clearTimeout(pending);
+      pending = setTimeout(run, delay);
+    }
+
+    // ------------------------------------------------------------ interactions
+    source.addEventListener('input', () => { schedule(); updateDocsSoon(); });
+    source.addEventListener('scroll', syncScroll);
+    source.addEventListener('keyup', () => { updateDocsSoon(); paintGutter(); });
+    source.addEventListener('click', updateDocs);
+    source.addEventListener('keydown', (event) => {
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        const { selectionStart: start, selectionEnd: end, value } = source;
+        source.value = `${value.slice(0, start)}  ${value.slice(end)}`;
+        source.selectionStart = start + 2;
+        source.selectionEnd = start + 2;
+        schedule(0);
+      }
+    });
+
+    let docTimer;
+    function updateDocsSoon() {
+      clearTimeout(docTimer);
+      docTimer = setTimeout(updateDocs, 120);
+    }
+
+    $('issues').addEventListener('click', (event) => {
+      const item = event.target.closest('li[data-offset]');
+      if (!item) return;
+      const offset = Number(item.dataset.offset);
+      source.focus();
+      source.setSelectionRange(offset, offset);
+      const line = source.value.slice(0, offset).split('\n').length;
+      source.scrollTop = Math.max(0, (line - 1) * LINE - 120);
+      syncScroll();
+      updateDocs();
+    });
+
+    $('example').addEventListener('change', (event) => {
+      source.value = EXAMPLES[event.target.value] ?? '';
+      source.scrollTop = 0;
+      schedule(0);
+      updateDocs();
+    });
+
+    $('context').addEventListener('change', () => schedule(0));
+    $('target').addEventListener('change', renderOutput);
+    $('tsToggle').addEventListener('change', renderOutput);
+
+    $('copyBtn').addEventListener('click', async () => {
+      const ok = await copyText(compile(source.value, {
+        target: $('target').value, typescript: $('tsToggle').checked,
+      }).code);
+      toast(ok ? 'compiled script copied' : 'clipboard blocked - select the output and copy manually');
+    });
+
+    $('downloadBtn').addEventListener('click', () => {
+      const code = compile(source.value, {
+        target: $('target').value, typescript: $('tsToggle').checked,
+      }).code;
+      const blob = new Blob([code], { type: 'text/javascript' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'world-code.js';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+      toast('world-code.js downloaded');
+    });
+
+    // ------------------------------------------------------------ api search
+    function renderInsert(query = '') {
+      const needle = query.trim().toLowerCase();
+      const rows = API
+        .filter((method) => !needle || method.name.toLowerCase().includes(needle))
+        .slice(0, 60);
+      $('insertList').innerHTML = rows.length
+        ? rows.map((method) => `<li data-name="${method.name}" title="${escapeHtml(method.summary || '')}"><b>${escapeHtml(signature(method))}</b><small>${escapeHtml((method.summary || '').slice(0, 90))}</small></li>`).join('')
+        : '<li style="cursor:default"><small>No api method matches that.</small></li>';
+    }
+
+    $('apiSearch').addEventListener('input', (event) => renderInsert(event.target.value));
+
+    $('insertList').addEventListener('click', (event) => {
+      const row = event.target.closest('li[data-name]');
+      if (!row) return;
+      const name = row.dataset.name;
+      const snippet = `api.${name}()`;
+      const start = source.selectionStart;
+      const end = source.selectionEnd;
+      source.value = `${source.value.slice(0, start)}${snippet}${source.value.slice(end)}`;
+      source.focus();
+      const caret = start + snippet.length - 1;
+      source.setSelectionRange(caret, caret);
+      schedule(0);
+      updateDocs();
+      const doc = API_BY_NAME.get(name);
+      toast(doc && doc.params.length
+        ? `${name} wants ${doc.params.map((param) => param.name).join(', ')}`
+        : `${name} takes no arguments`);
+    });
+
+    // ------------------------------------------------------------ boot
+    source.value = EXAMPLES.greet;
+    renderInsert();
+    run();
+    updateDocs();
+
+    // hooks for the browser smoke test
+    window.worldCodePlayground = {
+      analyze: (code, options) => analyze(code, options),
+      compile: (code, options) => compile(code, options),
+      describe: (code, offset) => describeAt(code, offset),
+      counts: { api: API.length, callbacks: CALLBACK_NAMES.size, sounds: SOUNDS.length, blocks: BLOCKS.length, items: ITEMS.length, particles: PARTICLE_TEXTURES.length, icons: INGAME_ICONS.length },
+      setSource: (code) => { source.value = code; run(); updateDocs(); },
+    };
+  </script>
+</body>
+</html>

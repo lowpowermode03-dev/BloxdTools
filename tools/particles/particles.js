@@ -8,15 +8,22 @@
 // just the set of points the bursts are made at. The studio copies that, so the
 // preview and the game agree.
 
+// The textures api.playParticleEffect accepts, exactly as the particle reference
+// lists them. Anything else is silently dropped by the game.
 export const TEXTURES = [
-  {name: 'flame', label: 'Flame'},
-  {name: 'smoke', label: 'Smoke'},
-  {name: 'spark', label: 'Spark'},
-  {name: 'glow', label: 'Glow'},
+  {name: 'glint', label: 'Glint'},
   {name: 'bubble', label: 'Bubble'},
   {name: 'heart', label: 'Heart'},
-  {name: 'star', label: 'Star'},
-  {name: 'note', label: 'Note'},
+  {name: 'critical_hit', label: 'Critical hit'},
+  {name: 'drift', label: 'Drift'},
+  {name: 'effect_5', label: 'Effect 5'},
+  {name: 'arrow', label: 'Arrow'},
+  {name: 'generic_2', label: 'Generic 2'},
+  {name: 'scary_face', label: 'Scary face'},
+  {name: 'soul_0', label: 'Soul'},
+  {name: 'square_particle', label: 'Square'},
+  {name: 'z-particle', label: 'Z particle'},
+  {name: 'fishingFishSilhouette', label: 'Fish silhouette'},
 ];
 
 export const SHAPES = [
@@ -77,7 +84,7 @@ export function emitter(over = {}) {
     size: [0.2, 0.45],
     gravity: 3,
     colours: ['#ffd27a', '#ff6a2a'],
-    texture: 'flame',
+    texture: 'glint',
     blend: 1,
     spread: 0.5,
     lift: 0.4,
@@ -192,9 +199,10 @@ export function generateCode(emitters, options = {}) {
     lines.push(`      dir1: [${e.shape === 'fountain' || e.shape === 'column' ? '-0.6, 1, -0.6' : '-1, 0.1, -1'}],`);
     lines.push(`      dir2: [${e.shape === 'fountain' || e.shape === 'column' ? '0.6, 2, 0.6' : '1, 1.6, 1'}],`);
     lines.push(`      blendMode: ${e.blend ? 1 : 0},`);
+    lines.push(`      velocityGradients: [{ timeFraction: 0, factor: 1, factor2: 1 }],`);
     lines.push(`      colorGradients: [`);
-    lines.push(`        { timeFraction: 0, factor: [${c1.join(', ')}], factor2: [${c1.join(', ')}] },`);
-    lines.push(`        { timeFraction: 1, factor: [${c2.join(', ')}], factor2: [${c2.join(', ')}] },`);
+    lines.push(`        { timeFraction: 0, minColor: [${c1.join(', ')}, 1], maxColor: [${c1.join(', ')}, 1] },`);
+    lines.push(`        { timeFraction: 1, minColor: [${c2.join(', ')}, 0.2], maxColor: [${c2.join(', ')}, 0.2] },`);
     lines.push(`      ],`);
     lines.push(`    }),`);
     lines.push('  },');
@@ -233,12 +241,20 @@ const PS_LOOP = ${opts.loop ? 'true' : 'false'};`);
 const psFace = api.getPlayerFacingInfo(myId).dir;
 psStart([thisPos[0] + psFace[0] * 2, thisPos[1] + 1, thisPos[2] + psFace[2] * 2]);
 psPlay(0);
-tick = (ms) => { psPlay(ms || Date.now()); };`);
+let psClock = 0;
+tick = (ms) => {
+  psClock += ms;
+  psPlay(psClock);
+};`);
   } else {
     lines.push(`
 // World Code: psStart(pos) puts the effect somewhere and starts it.
 psStart([${num(emitters[0]?.x || 0)}, ${num(emitters[0]?.y || 0)}, ${num(emitters[0]?.z || 0)}]);
-tick = (ms) => { psPlay(ms || Date.now()); };`);
+let psClock = 0;
+tick = (ms) => {
+  psClock += ms;
+  psPlay(psClock);
+};`);
   }
   const code = lines.join('\n');
   return {code, chars: code.length, lines: code.split('\n').length, over: code.length > 16000 || code.split('\n').length > 500};

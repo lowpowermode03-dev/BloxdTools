@@ -225,13 +225,16 @@
         <section class="panel">
           <div class="panel-head"><h2>Mocked</h2><span class="spacer"></span><span class="tag">api</span></div>
           <div class="panel-body">
-            <p class="note" style="margin-top:0">The simulator answers these calls itself - no world, no network:</p>
+            <p class="note" style="margin-top:0">All 252 <code>api</code> methods are callable by their real names — no world, no network. These ones keep state:</p>
             <ul class="tick-list">
-              <li><code>getPlayerIds()</code>, <code>getPlayerName(id)</code>, <code>getPlayerPosition(id)</code></li>
-              <li><code>sendMessage</code>, <code>log</code>, <code>playSound</code></li>
-              <li><code>setBlock</code>, <code>getBlock</code>, <code>setBlockRect</code></li>
-              <li><code>setPlayerPosition</code>, <code>damagePlayer</code>, <code>healPlayer</code>, <code>kickPlayer</code></li>
-              <li><code>onTick</code>, <code>onPlayerJoin</code>, <code>onPlayerLeave</code>, <code>setTimeout</code>, <code>setInterval</code></li>
+              <li><code>getPlayerIds()</code>, <code>getPosition(id)</code>, <code>getPlayerFacingInfo(id)</code>, <code>getEntityHeading(id)</code></li>
+              <li><code>sendMessage</code>, <code>broadcastMessage</code>, <code>playSound</code>, <code>broadcastSound</code>, <code>playParticleEffect</code></li>
+              <li><code>setBlock</code>, <code>getBlock</code>, <code>setBlockRect</code>, <code>giveItem</code>, <code>getInventoryItemAmount</code>, <code>getHeldItem</code></li>
+              <li><code>setPosition</code>, <code>getHealth</code>, <code>setHealth</code>, <code>applyHealthChange</code>, <code>kickPlayer</code></li>
+              <li><code>applyEffect</code>, <code>removeEffect</code>, <code>getEffectLevel</code>, <code>attemptSpawnMob</code>, <code>getMobIds</code></li>
+              <li><code>getPlayerDbValue</code>, <code>setPlayerDbValue</code>, <code>now()</code>, <code>raycastForBlock</code></li>
+              <li>Callbacks are assigned: <code>tick = (ms) =&gt; {}</code>, <code>onPlayerJoin = (playerId, fromGameReset) =&gt; {}</code></li>
+              <li><code>setTimeout</code> / <code>setInterval</code> run on the virtual clock (in game they come from <code>@plugins/helpers</code>)</li>
             </ul>
           </div>
         </section>

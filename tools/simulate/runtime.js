@@ -1,82 +1,65 @@
 /*
  * A deterministic mock of the Bloxd world runtime.
  *
- * The point is to watch world code run: ticks are stepped by hand, timers are
- * driven by a virtual clock instead of the browser, and every api.* call is
- * recorded so you can see what a tick actually does. No real game is involved,
- * so nothing here needs a network or a world.
+ * The api object is built from the real method list (assets/bloxd-api.js), so a
+ * script that calls something Bloxd does not have fails here the same way it
+ * would fail in game, and every documented method is at least callable. Methods
+ * whose state matters (players, blocks, items, sounds) are modelled; the rest
+ * record their call and return a value of the documented type.
+ *
+ * Callbacks are assigned, not registered: `tick = (ms) => {}`, never `onTick(fn)`.
+ * The script runs inside a `with` scope holding every callback name, so those
+ * assignments land somewhere the stepper can call.
+ *
+ * Ticks are stepped by hand, timers run on a virtual clock, and every api.* call
+ * is recorded, so nothing here needs a network or a real world.
  */
 
-export const SOUNDS = [
-  'harp_pling', 'bass', 'bassattack', 'sonarBeep', 'trumpetNote1',
-  'snare', 'hat', 'bd',
-];
+import { API, CALLBACK_NAMES, SOUNDS } from '../../assets/bloxd-api.js';
+import { BLOCK_SET, ITEM_SET } from '../../assets/bloxd-names.js';
 
-export const EVENTS = ['onTick', 'onPlayerJoin', 'onPlayerLeave'];
+export { SOUNDS };
+export const EVENTS = [...CALLBACK_NAMES];
+
+const SOUND_PREFIXES = new Set();
+for (const sound of SOUNDS) {
+  for (let end = 3; end <= sound.length; end += 1) SOUND_PREFIXES.add(sound.slice(0, end));
+}
+const knownSound = (name) => SOUNDS.includes(name) || SOUND_PREFIXES.has(String(name).replace(/\d+$/, ''));
+const knownBlock = (name) => BLOCK_SET.has(name) || BLOCK_SET.has(String(name).split(' [')[0].trim());
+const knownItem = (name) => ITEM_SET.has(name);
 
 const CALL_COST = {
   getPlayerIds: 1,
-  getPlayerPosition: 1,
-  setPlayerPosition: 1,
+  getPosition: 1,
+  setPosition: 1,
   sendMessage: 2,
+  broadcastMessage: 3,
   playSound: 2,
-  log: 1,
+  broadcastSound: 3,
   setBlock: 3,
   getBlock: 1,
   setBlockRect: 6,
-  damagePlayer: 1,
-  healPlayer: 1,
+  applyHealthChange: 1,
   kickPlayer: 1,
   now: 0,
 };
 
 const MAX_LOG = 400;
 
-/** Cheap, readable "did it even parse" check that keeps the line number. */
-export function compile(code, api) {
-  const hooks = { tick: [], join: [], leave: [] };
-  const timers = [];
-  let seq = 0;
-
-  const host = {
-    api,
-    onTick: (fn) => { if (typeof fn === 'function') hooks.tick.push(fn); },
-    onPlayerJoin: (fn) => { if (typeof fn === 'function') hooks.join.push(fn); },
-    onPlayerLeave: (fn) => { if (typeof fn === 'function') hooks.leave.push(fn); },
-    setTimeout: (fn, ms) => {
-      const id = ++seq;
-      timers.push({ id, fn, due: api.now() + Math.max(0, Number(ms) || 0), every: 0 });
-      return id;
-    },
-    setInterval: (fn, ms) => {
-      const id = ++seq;
-      const period = Math.max(1, Number(ms) || 1);
-      timers.push({ id, fn, due: api.now() + period, every: period });
-      return id;
-    },
-    clearTimeout: (id) => {
-      const at = timers.findIndex((timer) => timer.id === id);
-      if (at >= 0) timers.splice(at, 1);
-    },
-    clearInterval: (id) => {
-      const at = timers.findIndex((timer) => timer.id === id);
-      if (at >= 0) timers.splice(at, 1);
-    },
-    console: { log: (...args) => api.log(...args), warn: (...args) => api.log(...args), error: (...args) => api.log(...args) },
-  };
-  host.window = host;
-
-  const names = Object.keys(host);
-  const values = names.map((name) => host[name]);
-  // Strict mode keeps accidental globals from leaking into the page.
-  const body = `'use strict';\n${code}`;
-  const fn = new Function(...names, body);
-  fn(...values);
-  return { hooks, timers };
+/** A value of the documented return type, for methods the simulator does not model. */
+function defaultReturn(method) {
+  const type = method.returns?.type || '';
+  if (!type || /^\s*$/.test(type) || type === 'void') return undefined;
+  if (type.includes('[]')) return [];
+  if (/boolean/.test(type)) return false;
+  if (/number/.test(type)) return 0;
+  if (/string/.test(type)) return '';
+  return null;
 }
 
 /** Line number inside the user's code for an error thrown while running it. */
-function errorLine(error, bodyOffset = 3) {
+export function errorLine(error, bodyOffset = 0) {
   const stack = String(error && error.stack ? error.stack : '');
   const match = stack.match(/<anonymous>:(\d+):(\d+)/) || stack.match(/Function:(\d+):(\d+)/);
   if (!match) return null;
@@ -93,24 +76,28 @@ export function createSim({ tickMs = 50, code = '' } = {}) {
     breakAt: new Set(),
     code,
     players: [],
+    mobs: [],
+    blocks: new Map(),
     log: [],
     calls: new Map(),
     callSeq: [],
     errors: [],
-    hooks: { tick: [], join: [], leave: [] },
+    callbacks: {},
     timers: [],
     started: false,
     tickTimes: [],
   };
 
   let nextPlayer = 1;
+  let nextMob = 1;
+  let timerSeq = 0;
 
   const push = (kind, text) => {
     sim.log.push({ tick: sim.tick, kind, text: String(text) });
     if (sim.log.length > MAX_LOG) sim.log.splice(0, sim.log.length - MAX_LOG);
   };
 
-  const record = (name, args) => {
+  const record = (name, args = []) => {
     const entry = sim.calls.get(name) || { name, count: 0, last: [] };
     entry.count += 1;
     entry.last.push(`t=${sim.tick}`);
@@ -118,113 +105,373 @@ export function createSim({ tickMs = 50, code = '' } = {}) {
     sim.calls.set(name, entry);
     sim.callSeq.push({ tick: sim.tick, name, cost: CALL_COST[name] ?? 1 });
     if (sim.callSeq.length > 4000) sim.callSeq.splice(0, 1000);
+    return args;
   };
 
   const player = (id) => sim.players.find((p) => p.id === id);
+  const show = (value) => (typeof value === 'string' ? value : JSON.stringify(value));
+  const messageText = (message) => {
+    if (Array.isArray(message)) {
+      return message.map((part) => (typeof part === 'string' ? part : part?.text ?? part?.icon ?? '')).join('');
+    }
+    return String(message);
+  };
 
-  const api = {
+  /* ------------------------------------------------------------ implementations */
+  const impl = {
     now: () => sim.time,
-    getPlayerIds: () => {
+
+    getPlayerIds() {
       record('getPlayerIds');
       return sim.players.filter((p) => p.alive).map((p) => p.id);
     },
-    getPlayerName: (id) => {
-      record('getPlayerName');
-      return player(id)?.name ?? null;
-    },
-    getPlayerPosition: (id) => {
-      record('getPlayerPosition');
-      const p = player(id);
+
+    getPosition(entityId) {
+      record('getPosition', [entityId]);
+      const p = player(entityId);
       return p ? [p.x, p.y, p.z] : null;
     },
-    setPlayerPosition: (id, x, y, z) => {
-      record('setPlayerPosition', [id, x, y, z]);
-      const p = player(id);
-      if (!p) return false;
+
+    setPosition(entityId, x, y, z) {
+      record('setPosition', [entityId, x, y, z]);
+      const p = player(entityId);
+      if (!p) {
+        push('warn', `setPosition for unknown entity ${show(entityId)} - get the id from a callback or getPlayerIds()`);
+        return false;
+      }
       p.x = Number(x) || 0;
       p.y = Number(y) || 0;
       p.z = Number(z) || 0;
+      push('move', `${p.name} -> ${p.x}, ${p.y}, ${p.z}`);
       return true;
     },
-    sendMessage: (id, message) => {
-      record('sendMessage', [id, message]);
-      const p = player(id);
-      if (p) p.messages += 1;
-      push('message', `${p ? p.name : id}: ${message}`);
-      return true;
+
+    getEntityHeading(entityId) {
+      record('getEntityHeading', [entityId]);
+      return 0;
     },
-    log: (...args) => {
-      record('log', args);
-      push('log', args.map((a) => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' '));
-      return true;
+
+    getPlayerFacingInfo(playerId) {
+      record('getPlayerFacingInfo', [playerId]);
+      const p = player(playerId);
+      if (!p) return null;
+      return { camPos: [p.x, p.y + 1.6, p.z], dir: [0, 0, -1], angleDir: { pitch: 0, yaw: 0 }, moveHeading: 0 };
     },
-    playSound: (id, name, volume, rate) => {
-      record('playSound', [id, name, volume, rate]);
-      const p = player(id);
-      if (p) p.sounds += 1;
-      if (!SOUNDS.includes(String(name))) {
-        push('warn', `${name} is not a note sound - the game would stay silent`);
+
+    sendMessage(playerId, message, style) {
+      record('sendMessage', [playerId, message, style]);
+      const p = player(playerId);
+      if (!p) {
+        push('warn', `sendMessage to unknown player ${playerId}`);
         return false;
       }
-      push('sound', `${p ? p.name : id} hears ${name}${rate ? ` at rate ${rate}` : ''}`);
+      p.messages += 1;
+      push('message', `${p.name}: ${messageText(message)}`);
       return true;
     },
-    setBlock: (x, y, z, block) => {
-      record('setBlock', [x, y, z, block]);
-      push('block', `set ${block} at ${x},${y},${z}`);
+
+    broadcastMessage(message, style) {
+      record('broadcastMessage', [message, style]);
+      push('message', `everyone: ${messageText(message)}`);
       return true;
     },
-    getBlock: (x, y, z) => {
+
+    playSound(playerId, soundName, volume = 1, rate = 1, posSettings) {
+      record('playSound', [playerId, soundName, volume, rate, posSettings]);
+      const p = player(playerId);
+      if (!p) {
+        push('warn', `playSound for unknown player ${show(playerId)} - the call is silent`);
+        return false;
+      }
+      p.sounds += 1;
+      if (!knownSound(soundName)) {
+        push('warn', `"${soundName}" is not a sound name - the game stays silent`);
+        return false;
+      }
+      if (Number(volume) > 1 || Number(volume) < 0) push('warn', `volume ${volume} is outside 0-1`);
+      push('sound', `${p.name} hears ${soundName}${rate !== 1 ? ` at rate ${rate}` : ''}`);
+      return true;
+    },
+
+    broadcastSound(soundName, volume = 1, rate = 1, posSettings, exceptPlayerId) {
+      record('broadcastSound', [soundName, volume, rate, posSettings, exceptPlayerId]);
+      if (!knownSound(soundName)) {
+        push('warn', `"${soundName}" is not a sound name - the game stays silent`);
+        return false;
+      }
+      push('sound', `everyone hears ${soundName}${rate !== 1 ? ` at rate ${rate}` : ''}`);
+      return true;
+    },
+
+    playClientPredictedSound(playerId, soundName, volume = 1, rate = 1) {
+      record('playClientPredictedSound', [playerId, soundName, volume, rate]);
+      return impl.playSound(playerId, soundName, volume, rate);
+    },
+
+    playParticleEffect(opts, clientPredictedBy) {
+      record('playParticleEffect', [opts, clientPredictedBy]);
+      const at = Array.isArray(opts?.pos1) ? opts.pos1.map((v) => Math.round(Number(v) * 100) / 100).join(', ') : 'nowhere';
+      const texture = opts?.texture ? `"${opts.texture}"` : `preset "${opts?.presetId}"`;
+      push('particle', `${texture} at ${at} (${opts?.manualEmitCount ?? 'auto'} particles)`);
+      return true;
+    },
+
+    setBlock(x, y, z, blockName) {
+      record('setBlock', [x, y, z, blockName]);
+      if (!knownBlock(blockName)) {
+        push('warn', `setBlock: "${blockName}" is not a block name, nothing is placed`);
+        return false;
+      }
+      sim.blocks.set(`${x},${y},${z}`, blockName);
+      push('block', `${blockName} at ${x}, ${y}, ${z}`);
+      return true;
+    },
+
+    getBlock(x, y, z) {
       record('getBlock', [x, y, z]);
-      return 'air';
+      return sim.blocks.get(`${x},${y},${z}`) || 'Air';
     },
-    setBlockRect: (x1, y1, z1, x2, y2, z2, block) => {
-      record('setBlockRect', [x1, y1, z1, x2, y2, z2, block]);
-      push('block', `set ${block} in ${x1},${y1},${z1} - ${x2},${y2},${z2}`);
+
+    setBlockRect(pos1, pos2, blockName) {
+      record('setBlockRect', [pos1, pos2, blockName]);
+      const [ax, ay, az] = Array.isArray(pos1) ? pos1 : [0, 0, 0];
+      const [bx, by, bz] = Array.isArray(pos2) ? pos2 : [0, 0, 0];
+      if (!Array.isArray(pos1) || !Array.isArray(pos2)) {
+        push('warn', 'setBlockRect wants two [x, y, z] arrays, e.g. setBlockRect([0, 0, 0], [2, 0, 2], "Stone")');
+        return false;
+      }
+      if (!knownBlock(blockName)) {
+        push('warn', `setBlockRect: "${blockName}" is not a block name`);
+        return false;
+      }
+      const lo = [Math.min(ax, bx), Math.min(ay, by), Math.min(az, bz)];
+      const hi = [Math.max(ax, bx), Math.max(ay, by), Math.max(az, bz)];
+      let count = 0;
+      for (let x = lo[0]; x <= hi[0]; x += 1) {
+        for (let y = lo[1]; y <= hi[1]; y += 1) {
+          for (let z = lo[2]; z <= hi[2]; z += 1) {
+            sim.blocks.set(`${x},${y},${z}`, blockName);
+            count += 1;
+          }
+        }
+      }
+      push('block', `${blockName} over ${count} block${count === 1 ? '' : 's'} (${lo.join(',')} - ${hi.join(',')})`);
       return true;
     },
-    damagePlayer: (id, amount = 1) => {
-      record('damagePlayer', [id, amount]);
-      const p = player(id);
+
+    giveItem(playerId, itemName, itemAmount = 1, attributes) {
+      record('giveItem', [playerId, itemName, itemAmount, attributes]);
+      const p = player(playerId);
       if (!p) return false;
-      p.health = Math.max(0, p.health - Number(amount || 1));
+      if (!knownItem(itemName)) {
+        push('warn', `giveItem: "${itemName}" is not an item name`);
+        return false;
+      }
+      const amount = Number(itemAmount) || 1;
+      p.inventory.set(itemName, Math.max(0, (p.inventory.get(itemName) || 0) + amount));
+      push('item', `${p.name} ${amount >= 0 ? 'gained' : 'lost'} ${Math.abs(amount)} ${itemName}`);
+      return true;
+    },
+
+    getInventoryItemAmount(playerId, itemName) {
+      record('getInventoryItemAmount', [playerId, itemName]);
+      return player(playerId)?.inventory.get(itemName) || 0;
+    },
+
+    getHeldItem(playerId) {
+      record('getHeldItem', [playerId]);
+      return null;
+    },
+
+    applyEffect(lifeformId, effectName, duration, customEffectInfo) {
+      record('applyEffect', [lifeformId, effectName, duration, customEffectInfo]);
+      const p = player(lifeformId);
+      if (!p) return false;
+      p.effects.set(effectName, Number(duration) || 0);
+      push('effect', `${p.name} gains ${effectName}${duration ? ` for ${duration}` : ''}`);
+      return true;
+    },
+
+    removeEffect(lifeformId, effectName) {
+      record('removeEffect', [lifeformId, effectName]);
+      player(lifeformId)?.effects.delete(effectName);
+      return true;
+    },
+
+    getEffectLevel(lifeformId, name) {
+      record('getEffectLevel', [lifeformId, name]);
+      return player(lifeformId)?.effects.has(name) ? 1 : 0;
+    },
+
+    getHealth(playerId) {
+      record('getHealth', [playerId]);
+      return player(playerId)?.health ?? 0;
+    },
+
+    setHealth(playerId, health) {
+      record('setHealth', [playerId, health]);
+      const p = player(playerId);
+      if (!p) return false;
+      p.health = Number(health) || 0;
+      if (p.health <= 0) p.alive = false;
+      push('health', `${p.name} set to ${p.health} hp`);
+      return true;
+    },
+
+    applyHealthChange(entityId, healthChange, options) {
+      record('applyHealthChange', [entityId, healthChange, options]);
+      const p = player(entityId);
+      if (!p) return false;
+      p.health = Math.max(0, Math.min(100, p.health + (Number(healthChange) || 0)));
       if (p.health === 0) p.alive = false;
-      push('event', `${p.name} took ${amount} damage (${p.health} hp)`);
+      push('health', `${p.name} ${healthChange >= 0 ? 'heals' : 'takes'} ${Math.abs(healthChange)} (${p.health} hp)`);
       return true;
     },
-    healPlayer: (id, amount = 1) => {
-      record('healPlayer', [id, amount]);
-      const p = player(id);
-      if (!p) return false;
-      p.health = Math.min(100, p.health + Number(amount || 1));
-      return true;
-    },
-    kickPlayer: (id, reason) => {
-      record('kickPlayer', [id, reason]);
-      const p = player(id);
+
+    kickPlayer(playerId, reason) {
+      record('kickPlayer', [playerId, reason]);
+      const p = player(playerId);
       if (!p) return false;
       p.alive = false;
       push('event', `${p.name} was kicked${reason ? `: ${reason}` : ''}`);
-      for (const handler of sim.hooks.leave) fire(handler, 'onPlayerLeave', id);
+      fireCallback('onPlayerLeave', p.id, false);
       return true;
     },
+
+    setPlayerDbValue(playerId, key, value) {
+      record('setPlayerDbValue', [playerId, key, value]);
+      player(playerId)?.db.set(key, value);
+      return true;
+    },
+
+    getPlayerDbValue(playerId, key) {
+      record('getPlayerDbValue', [playerId, key]);
+      return player(playerId)?.db.get(key) ?? null;
+    },
+
+    attemptSpawnMob(mobType, x, y, z, opts) {
+      record('attemptSpawnMob', [mobType, x, y, z, opts]);
+      const mob = { id: `m${nextMob++}`, type: mobType, x: Number(x) || 0, y: Number(y) || 0, z: Number(z) || 0 };
+      sim.mobs.push(mob);
+      push('mob', `${mobType} spawned at ${mob.x}, ${mob.y}, ${mob.z}`);
+      return mob.id;
+    },
+
+    getMobIds() {
+      record('getMobIds');
+      return sim.mobs.map((mob) => mob.id);
+    },
+
+    raycastForBlock(fromPos, dirVec) {
+      record('raycastForBlock', [fromPos, dirVec]);
+      return { position: null, blockName: null, normal: null, distance: null };
+    },
+
+    isMobile: () => false,
+    canOpenStandardChest: () => true,
   };
 
+  // Every documented method is callable; unmodelled ones record the call and
+  // return a value of the documented type.
+  const api = {};
+  for (const method of API) {
+    api[method.name] = (...args) => {
+      const extra = args.length > method.params.length;
+      record(method.name, args);
+      const shown = args.map((arg) => show(arg)).join(', ');
+      push('call', `api.${method.name}(${shown})` + (extra ? ` <- ${args.length} args, ${method.params.length} documented` : '')
+        + (method.returns?.type && !/void/.test(method.returns.type) ? ` -> ${show(defaultReturn(method))}` : ''));
+      return defaultReturn(method);
+    };
+  }
+  Object.assign(api, impl);
   sim.api = api;
+
+  /* ------------------------------------------------------------ execution */
+  const timerHost = {
+    setTimeout: (fn, ms) => {
+      const id = ++timerSeq;
+      sim.timers.push({ id, fn, due: sim.time + Math.max(0, Number(ms) || 0), every: 0 });
+      return id;
+    },
+    setInterval: (fn, ms) => {
+      const id = ++timerSeq;
+      const period = Math.max(1, Number(ms) || 1);
+      sim.timers.push({ id, fn, due: sim.time + period, every: period });
+      return id;
+    },
+    clearTimeout: (id) => {
+      const at = sim.timers.findIndex((timer) => timer.id === id);
+      if (at >= 0) sim.timers.splice(at, 1);
+    },
+  };
+  timerHost.clearInterval = timerHost.clearTimeout;
+
+  const consoleHost = {
+    log: (...args) => push('log', args.map(show).join(' ')),
+    warn: (...args) => push('log', args.map(show).join(' ')),
+    error: (...args) => push('log', args.map(show).join(' ')),
+    info: (...args) => push('log', args.map(show).join(' ')),
+  };
+
+  const fireCallback = (name, ...args) => {
+    const fn = sim.callbacks[name];
+    if (typeof fn !== 'function') return false;
+    try {
+      fn(...args);
+      return true;
+    } catch (error) {
+      const at = errorLine(error);
+      sim.errors.push({ tick: sim.tick, message: `${name}: ${error.message}`, line: at?.line ?? null });
+      push('error', `${name} threw ${error.message}${at ? ` (line ${at.line})` : ''}`);
+      return false;
+    }
+  };
+  sim.fireCallback = fireCallback;
 
   sim.load = (source) => {
     sim.code = source;
     sim.reset();
     try {
-      const compiled = compile(source, api);
-      sim.hooks = compiled.hooks;
-      sim.timers = compiled.timers;
+      // World code may import helpers; the simulator provides them directly.
+      const withoutImports = source.replace(/^\s*import\s+[^;]*;?\s*$/gm, '');
+      if (withoutImports !== source) push('event', 'import statements are provided by the simulator');
+      const scope = {
+        api,
+        ...timerHost,
+        console: consoleHost,
+        JSON,
+        Math,
+        Date,
+        Number,
+        String,
+        Boolean,
+        Array,
+        Object,
+        Map,
+        Set,
+        isNaN,
+        parseInt,
+        parseFloat,
+      };
+      for (const name of CALLBACK_NAMES) scope[name] = undefined;
+      const names = Object.keys(scope);
+      const values = names.map((name) => scope[name]);
+      // `with` needs sloppy mode, so this function must not be strict.
+      const body = `with (__scope) {\n${withoutImports}\n}`;
+      const factory = new Function('__scope', ...names, body); // eslint-disable-line no-new-func
+      const run = factory.call(scope, scope, ...values);
+      void run;
+      for (const name of CALLBACK_NAMES) {
+        if (typeof scope[name] === 'function') sim.callbacks[name] = scope[name];
+      }
       sim.started = true;
-      push('event', 'Script loaded');
-      return { ok: true };
+      const handlers = Object.keys(sim.callbacks);
+      push('event', `Script loaded (${handlers.length ? `callbacks: ${handlers.join(', ')}` : 'no callbacks assigned'})`);
+      return { ok: true, callbacks: handlers };
     } catch (error) {
       sim.started = false;
-      const at = errorLine(error);
+      const at = errorLine(error, 1);
       sim.errors.push({ tick: sim.tick, message: error.message, line: at?.line ?? null, column: at?.column ?? null });
       push('error', `${error.message}${at ? ` (line ${at.line})` : ''}`);
       return { ok: false, error, line: at?.line ?? null };
@@ -244,27 +491,23 @@ export function createSim({ tickMs = 50, code = '' } = {}) {
       alive: true,
       messages: 0,
       sounds: 0,
+      inventory: new Map(),
+      effects: new Map(),
+      db: new Map(),
     };
     sim.players.push(p);
-    push('event', `${p.name} joined at ${p.x},${p.y},${p.z}`);
-    for (const handler of sim.hooks.join) fire(handler, 'onPlayerJoin', p.id);
+    push('event', `${p.name} joined at ${p.x}, ${p.y}, ${p.z}`);
+    fireCallback('onPlayerJoin', p.id, false);
     return p;
   };
 
   sim.kickAll = () => {
-    sim.players.forEach((p) => { p.alive = false; });
+    for (const p of sim.players) {
+      if (p.alive) fireCallback('onPlayerLeave', p.id, false);
+      p.alive = false;
+    }
     sim.players = [];
     push('event', 'All players left');
-  };
-
-  const fire = (fn, label, arg) => {
-    try {
-      fn(arg);
-    } catch (error) {
-      const at = errorLine(error);
-      sim.errors.push({ tick: sim.tick, message: `${label}: ${error.message}`, line: at?.line ?? null });
-      push('error', `${label} threw ${error.message}${at ? ` (line ${at.line})` : ''}`);
-    }
   };
 
   sim.step = () => {
@@ -276,10 +519,16 @@ export function createSim({ tickMs = 50, code = '' } = {}) {
       if (!sim.timers.includes(timer)) continue;
       if (timer.every) timer.due += timer.every;
       else sim.timers.splice(sim.timers.indexOf(timer), 1);
-      fire(() => timer.fn(), 'setTimeout');
+      try {
+        timer.fn();
+      } catch (error) {
+        const at = errorLine(error);
+        sim.errors.push({ tick: sim.tick, message: `timer: ${error.message}`, line: at?.line ?? null });
+        push('error', `timer threw ${error.message}${at ? ` (line ${at.line})` : ''}`);
+      }
     }
 
-    for (const handler of sim.hooks.tick) fire(handler, 'onTick');
+    if (sim.callbacks.tick) fireCallback('tick', sim.tickMs);
 
     const calls = sim.callSeq.filter((c) => c.tick === sim.tick);
     const units = calls.reduce((n, c) => n + c.cost, 0);
@@ -293,12 +542,8 @@ export function createSim({ tickMs = 50, code = '' } = {}) {
     const goal = sim.tick + n;
     let ran = 0;
     while (sim.tick < goal) {
-      if (sim.breakAt.has(sim.tick + 1)) {
-        return { ran, stopped: 'breakpoint' };
-      }
-      if (sim.errors.some((e) => e.tick === sim.tick)) {
-        return { ran, stopped: 'error' };
-      }
+      if (sim.breakAt.has(sim.tick + 1)) return { ran, stopped: 'breakpoint' };
+      if (sim.errors.some((e) => e.tick === sim.tick)) return { ran, stopped: 'error' };
       sim.step();
       ran += 1;
     }
@@ -315,9 +560,13 @@ export function createSim({ tickMs = 50, code = '' } = {}) {
     sim.timers = [];
     sim.tickTimes = [];
     sim.started = false;
-    sim.hooks = { tick: [], join: [], leave: [] };
+    sim.callbacks = {};
     sim.players = [];
+    sim.mobs = [];
+    sim.blocks = new Map();
     nextPlayer = 1;
+    nextMob = 1;
+    timerSeq = 0;
     return sim;
   };
 
@@ -333,6 +582,7 @@ export function createSim({ tickMs = 50, code = '' } = {}) {
       worst: worst ? { tick: worst.tick, calls: worst.calls, units: worst.units } : null,
       totalCalls: sim.callSeq.length,
       errors: sim.errors.length,
+      callbacks: Object.keys(sim.callbacks),
     };
   };
 

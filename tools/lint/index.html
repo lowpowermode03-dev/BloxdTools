@@ -88,11 +88,19 @@
   <script type="module">
     import { $, on, fmt, copy, toast, BLOCK_NAMES } from '../../assets/lab.js';
     import { idToNameJson } from '../m2b/js/blockdata.js';
+    import { SOUNDS, CALLBACK_NAMES } from '../../assets/bloxd-api.js';
 
     const LIMIT_CHARS = 16000;
     const LIMIT_LINES = 500;
 
-    const SOUNDS = ['harp_pling', 'bass', 'bassattack', 'sonarBeep', 'trumpetNote1', 'snare', 'hat', 'bd'];
+    // The full sound list from the shipped reference. A name may also be a prefix
+    // ("grass"), which the game resolves to a random matching sound.
+    const SOUND_SET = new Set(SOUNDS);
+    const SOUND_PREFIXES = new Set();
+    for (const sound of SOUNDS) {
+      for (let end = 3; end <= sound.length; end += 1) SOUND_PREFIXES.add(sound.slice(0, end));
+    }
+    const knownSound = (name) => SOUND_SET.has(name) || SOUND_SET.has(name.replace(/\d+$/, '')) || SOUND_PREFIXES.has(name);
     // The converter ships the full id -> name table for the game, which is the
     // only honest list to check a setBlock literal against.
     const BLOCK_TABLE = typeof idToNameJson === 'string' ? JSON.parse(idToNameJson) : idToNameJson;
@@ -140,7 +148,7 @@
     }
 
     /**
-     * Walk the code once and note where loops, onTick regions and api calls sit.
+     * Walk the code once and note where loops, the tick region and api calls sit.
      * Positions come from the masked copy so strings and comments never count.
      */
     export function outline(text) {
@@ -176,7 +184,7 @@
           loops.push({ line: lineAt(i), depth: loopDepth + 1 });
         } else if (word === 'getPlayerIds' || word === 'sendMessage' || word === 'playSound' || word === 'setBlock' || word === 'setBlockRect') {
           calls.push({ name: word, line: lineAt(i), depth: loopDepth });
-        } else if (word === 'onTick') {
+        } else if (word === 'tick') {
           const open = masked.indexOf('{', end);
           if (open >= 0) {
             let depth = 0;
@@ -224,7 +232,7 @@
         warnings.push({
           level: inside.length ? 'bad' : 'warn',
           text: inside.length
-            ? `Loop inside a loop inside onTick (line ${inside[0].line}) - that is O(n squared) on every tick.`
+            ? `Loop inside a loop inside tick (line ${inside[0].line}) - that is O(n squared) on every tick.`
             : `Loop inside a loop (line ${nested[0].line}) - fine once at load, O(n squared) if a tick runs it.`,
         });
       }
@@ -239,12 +247,18 @@
 
       const tickLoops = shape.loops.filter((loop) => inTick(loop.line) && loop.depth === 1);
       if (tickLoops.length && !nested.length) {
-        warnings.push({ level: 'note', text: `${tickLoops.length} loop${tickLoops.length === 1 ? '' : 's'} inside onTick - watch how many api calls each pass makes.` });
+        warnings.push({ level: 'note', text: `${tickLoops.length} loop${tickLoops.length === 1 ? '' : 's'} inside tick - watch how many api calls each pass makes.` });
       }
 
-      for (const match of text.matchAll(/api\.playSound\s*\([^)]*?['"]([^'"]+)['"]/g)) {
-        if (!SOUNDS.includes(match[1])) {
-          warnings.push({ level: 'warn', text: `playSound uses "${match[1]}", which is not one of the ${SOUNDS.length} note sounds the game plays.` });
+      for (const match of text.matchAll(/api\.(?:playSound|broadcastSound|playClientPredictedSound)\s*\([^)]*?['"]([^'"]+)['"]/g)) {
+        if (!knownSound(match[1])) {
+          warnings.push({ level: 'warn', text: `"${match[1]}" is not one of the ${SOUNDS.length} sound names the game plays - the call is silent.` });
+        }
+      }
+
+      for (const match of text.matchAll(/\b(on[A-Z][A-Za-z0-9_]*)\s*=/g)) {
+        if (!CALLBACK_NAMES.has(match[1])) {
+          warnings.push({ level: 'bad', text: `${match[1]} is not a Bloxd callback, so it never fires. Check the World Code Reference for the real name.` });
         }
       }
 
